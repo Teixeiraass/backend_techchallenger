@@ -3,100 +3,75 @@ package service
 import (
 	"context"
 
-	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/cliente"
 	"github.com/Teixeiraass/backend_techchallenger/internal/dto"
+	"github.com/Teixeiraass/backend_techchallenger/internal/readmodel"
 	"github.com/google/uuid"
 )
 
+// ClienteService são os casos de uso do cadastro de clientes.
 type ClienteService interface {
-	CriarCliente(ctx context.Context, req dto.CriarClienteRequest) (*db.Cliente, error)
-	BuscarCliente(ctx context.Context, clienteUUID uuid.UUID) (*db.Cliente, error)
-	BuscarClientePorDocumento(ctx context.Context, documento string) (*db.Cliente, error)
-	ListarClientes(ctx context.Context, query dto.ListClientesQuery) ([]db.Cliente, error)
-	AtualizarCliente(ctx context.Context, clienteUUID uuid.UUID, req dto.AtualizarClienteRequest) (*db.Cliente, error)
+	CriarCliente(ctx context.Context, req dto.CriarClienteRequest) (readmodel.Cliente, error)
+	BuscarCliente(ctx context.Context, clienteUUID uuid.UUID) (readmodel.Cliente, error)
+	BuscarClientePorDocumento(ctx context.Context, documento string) (readmodel.Cliente, error)
+	ListarClientes(ctx context.Context, query dto.ListClientesQuery) ([]readmodel.Cliente, error)
+	AtualizarCliente(ctx context.Context, clienteUUID uuid.UUID, req dto.AtualizarClienteRequest) (readmodel.Cliente, error)
 	RemoverCliente(ctx context.Context, clienteUUID uuid.UUID) error
 }
 
 type clienteService struct {
-	store db.Store
+	clientes ClienteRepositorio
 }
 
-func NewClienteService(store db.Store) ClienteService {
-	return &clienteService{store: store}
+func NewClienteService(clientes ClienteRepositorio) ClienteService {
+	return &clienteService{clientes: clientes}
 }
 
-func (s *clienteService) CriarCliente(ctx context.Context, req dto.CriarClienteRequest) (*db.Cliente, error) {
+// CriarCliente valida o CPF/CNPJ pelo domínio e grava o número normalizado.
+func (s *clienteService) CriarCliente(ctx context.Context, req dto.CriarClienteRequest) (readmodel.Cliente, error) {
 	documento, err := cliente.NovoDocumento(req.Documento)
 	if err != nil {
-		return nil, err
+		return readmodel.Cliente{}, err
 	}
 
-	c, err := s.store.CreateCliente(ctx, db.CreateClienteParams{
+	return s.clientes.Criar(ctx, NovoCliente{
 		Nome:          req.Nome,
 		Documento:     documento.Numero(),
 		TipoDocumento: string(documento.Tipo()),
 		Email:         req.Email,
 		Telefone:      req.Telefone,
 	})
-	if err != nil {
-		if IsUniqueViolation(err) {
-			return nil, ErrDocumentoDuplicado
-		}
-		return nil, err
-	}
-	return &c, nil
 }
 
-func (s *clienteService) BuscarCliente(ctx context.Context, clienteUUID uuid.UUID) (*db.Cliente, error) {
-	c, err := s.store.GetCliente(ctx, clienteUUID)
-	if err != nil {
-		return nil, notFound(err, ErrClienteNaoEncontrado)
-	}
-	return &c, nil
+func (s *clienteService) BuscarCliente(ctx context.Context, clienteUUID uuid.UUID) (readmodel.Cliente, error) {
+	return s.clientes.PorUUID(ctx, clienteUUID)
 }
 
-func (s *clienteService) BuscarClientePorDocumento(ctx context.Context, valor string) (*db.Cliente, error) {
+func (s *clienteService) BuscarClientePorDocumento(ctx context.Context, valor string) (readmodel.Cliente, error) {
 	documento, err := cliente.NovoDocumento(valor)
 	if err != nil {
-		return nil, err
+		return readmodel.Cliente{}, err
 	}
-
-	c, err := s.store.GetClienteByDocumento(ctx, documento.Numero())
-	if err != nil {
-		return nil, notFound(err, ErrClienteNaoEncontrado)
-	}
-	return &c, nil
+	return s.clientes.PorDocumento(ctx, documento.Numero())
 }
 
-func (s *clienteService) ListarClientes(ctx context.Context, query dto.ListClientesQuery) ([]db.Cliente, error) {
-	return s.store.ListClientes(ctx, db.ListClientesParams{
-		Busca:        query.Busca,
-		Limite:       query.Limite(),
-		Deslocamento: query.Deslocamento(),
-	})
+func (s *clienteService) ListarClientes(ctx context.Context, query dto.ListClientesQuery) ([]readmodel.Cliente, error) {
+	return s.clientes.Listar(ctx, FiltroClientes{Busca: query.Busca, Pagina: paginaDe(query.PaginacaoQuery)})
 }
 
-func (s *clienteService) AtualizarCliente(ctx context.Context, clienteUUID uuid.UUID, req dto.AtualizarClienteRequest) (*db.Cliente, error) {
-	c, err := s.store.UpdateCliente(ctx, db.UpdateClienteParams{
-		Uuid:     clienteUUID,
+func (s *clienteService) AtualizarCliente(ctx context.Context, clienteUUID uuid.UUID, req dto.AtualizarClienteRequest) (readmodel.Cliente, error) {
+	return s.clientes.Atualizar(ctx, clienteUUID, AlteracaoCliente{
 		Nome:     req.Nome,
 		Email:    req.Email,
 		Telefone: req.Telefone,
 	})
-	if err != nil {
-		return nil, notFound(err, ErrClienteNaoEncontrado)
-	}
-	return &c, nil
 }
 
 func (s *clienteService) RemoverCliente(ctx context.Context, clienteUUID uuid.UUID) error {
-	_, err := s.store.DeleteCliente(ctx, clienteUUID)
-	if err != nil {
-		if IsForeignKeyViolation(err) {
-			return ErrClienteEmUso
-		}
-		return notFound(err, ErrClienteNaoEncontrado)
-	}
-	return nil
+	return s.clientes.Remover(ctx, clienteUUID)
+}
+
+// paginaDe traduz a paginação da requisição para o recorte das portas.
+func paginaDe(query dto.PaginacaoQuery) Pagina {
+	return Pagina{Limite: query.Limite(), Deslocamento: query.Deslocamento()}
 }

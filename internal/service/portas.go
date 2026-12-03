@@ -48,3 +48,104 @@ type Catalogo interface {
 	VeiculoPorID(ctx context.Context, veiculoID int64) (readmodel.Veiculo, error)
 	HistoricoDaOS(ctx context.Context, osID int64) ([]readmodel.HistoricoStatus, error)
 }
+
+// Pagina é o recorte de uma listagem: quantas linhas ler e quantas pular.
+type Pagina struct {
+	Limite       int32
+	Deslocamento int32
+}
+
+// ClienteRepositorio é a porta de persistência do cadastro de clientes. A
+// implementação devolve os erros da aplicação (ErrClienteNaoEncontrado,
+// ErrDocumentoDuplicado, ErrClienteEmUso), nunca os do driver do banco.
+type ClienteRepositorio interface {
+	Criar(ctx context.Context, novo NovoCliente) (readmodel.Cliente, error)
+	PorUUID(ctx context.Context, clienteUUID uuid.UUID) (readmodel.Cliente, error)
+	PorDocumento(ctx context.Context, documento string) (readmodel.Cliente, error)
+	Listar(ctx context.Context, filtro FiltroClientes) ([]readmodel.Cliente, error)
+	Atualizar(ctx context.Context, clienteUUID uuid.UUID, alteracao AlteracaoCliente) (readmodel.Cliente, error)
+	Remover(ctx context.Context, clienteUUID uuid.UUID) error
+}
+
+// NovoCliente leva o documento já validado e normalizado pelo domínio.
+type NovoCliente struct {
+	Nome          string
+	Documento     string
+	TipoDocumento string
+	Email         string
+	Telefone      string
+}
+
+type AlteracaoCliente struct {
+	Nome     string
+	Email    string
+	Telefone string
+}
+
+type FiltroClientes struct {
+	Busca string
+	Pagina
+}
+
+// VeiculoRepositorio é a porta de persistência do cadastro de veículos.
+// Devolve ErrVeiculoNaoEncontrado, ErrPlacaDuplicada e ErrVeiculoEmUso.
+type VeiculoRepositorio interface {
+	// Criar devolve o veículo sem ClienteUUID: quem chama já conhece o dono.
+	Criar(ctx context.Context, novo NovoVeiculo) (readmodel.Veiculo, error)
+	PorUUID(ctx context.Context, veiculoUUID uuid.UUID) (readmodel.Veiculo, error)
+	Listar(ctx context.Context, filtro FiltroVeiculos) ([]readmodel.Veiculo, error)
+	// Atualizar devolve o veículo sem ClienteUUID, como Criar.
+	Atualizar(ctx context.Context, veiculoUUID uuid.UUID, alteracao AlteracaoVeiculo) (readmodel.Veiculo, error)
+	Remover(ctx context.Context, veiculoUUID uuid.UUID) error
+}
+
+// NovoVeiculo leva a placa já validada e normalizada pelo domínio.
+type NovoVeiculo struct {
+	ClienteID int64
+	Placa     string
+	Marca     string
+	Modelo    string
+	Ano       int32
+}
+
+type AlteracaoVeiculo struct {
+	Placa  string
+	Marca  string
+	Modelo string
+	Ano    int32
+}
+
+// FiltroVeiculos lista todos os veículos ou só os de um cliente (ClienteID).
+type FiltroVeiculos struct {
+	ClienteID *int64
+	Pagina
+}
+
+// ServicoRepositorio é a porta de persistência do catálogo de serviços.
+// Devolve ErrServicoNaoEncontrado e ErrServicoDuplicado.
+type ServicoRepositorio interface {
+	Criar(ctx context.Context, novo NovoServico) (readmodel.Servico, error)
+	PorUUID(ctx context.Context, servicoUUID uuid.UUID) (readmodel.Servico, error)
+	Listar(ctx context.Context, filtro FiltroServicos) ([]readmodel.Servico, error)
+	Atualizar(ctx context.Context, servicoUUID uuid.UUID, alteracao AlteracaoServico) (readmodel.Servico, error)
+	// Inativar tira o serviço do catálogo sem apagar o histórico das OS.
+	Inativar(ctx context.Context, servicoUUID uuid.UUID) (readmodel.Servico, error)
+}
+
+type NovoServico struct {
+	Nome                 string
+	Descricao            string
+	PrecoCentavos        int64
+	TempoEstimadoMinutos int32
+}
+
+type AlteracaoServico struct {
+	NovoServico
+	Ativo bool
+}
+
+type FiltroServicos struct {
+	Busca        string
+	ApenasAtivos bool
+	Pagina
+}

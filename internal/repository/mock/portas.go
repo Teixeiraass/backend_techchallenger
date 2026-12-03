@@ -280,3 +280,310 @@ func (mr *MockCatalogoMockRecorder) VeiculoPorPlaca(ctx, placa interface{}) *gom
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "VeiculoPorPlaca", reflect.TypeOf((*MockCatalogo)(nil).VeiculoPorPlaca), ctx, placa)
 }
+
+// MockClienteRepositorio is a mock of ClienteRepositorio interface.
+type MockClienteRepositorio struct {
+	ctrl     *gomock.Controller
+	recorder *MockClienteRepositorioMockRecorder
+}
+
+// MockClienteRepositorioMockRecorder is the mock recorder for MockClienteRepositorio.
+type MockClienteRepositorioMockRecorder struct {
+	mock *MockClienteRepositorio
+}
+
+// NewMockClienteRepositorio creates a new mock instance.
+func NewMockClienteRepositorio(ctrl *gomock.Controller) *MockClienteRepositorio {
+	mock := &MockClienteRepositorio{ctrl: ctrl}
+	mock.recorder = &MockClienteRepositorioMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockClienteRepositorio) EXPECT() *MockClienteRepositorioMockRecorder {
+	return m.recorder
+}
+
+// Atualizar mocks base method.
+func (m *MockClienteRepositorio) Atualizar(ctx context.Context, clienteUUID uuid.UUID, alteracao service.AlteracaoCliente) (readmodel.Cliente, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Atualizar", ctx, clienteUUID, alteracao)
+	ret0, _ := ret[0].(readmodel.Cliente)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Atualizar indicates an expected call of Atualizar.
+func (mr *MockClienteRepositorioMockRecorder) Atualizar(ctx, clienteUUID, alteracao interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Atualizar", reflect.TypeOf((*MockClienteRepositorio)(nil).Atualizar), ctx, clienteUUID, alteracao)
+}
+
+// Criar mocks base method.
+func (m *MockClienteRepositorio) Criar(ctx context.Context, novo service.NovoCliente) (readmodel.Cliente, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Criar", ctx, novo)
+	ret0, _ := ret[0].(readmodel.Cliente)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Criar indicates an expected call of Criar.
+func (mr *MockClienteRepositorioMockRecorder) Criar(ctx, novo interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Criar", reflect.TypeOf((*MockClienteRepositorio)(nil).Criar), ctx, novo)
+}
+
+// Listar mocks base method.
+func (m *MockClienteRepositorio) Listar(ctx context.Context, filtro service.FiltroClientes) ([]readmodel.Cliente, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Listar", ctx, filtro)
+	ret0, _ := ret[0].([]readmodel.Cliente)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Listar indicates an expected call of Listar.
+func (mr *MockClienteRepositorioMockRecorder) Listar(ctx, filtro interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Listar", reflect.TypeOf((*MockClienteRepositorio)(nil).Listar), ctx, filtro)
+}
+
+// PorDocumento mocks base method.
+func (m *MockClienteRepositorio) PorDocumento(ctx context.Context, documento string) (readmodel.Cliente, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PorDocumento", ctx, documento)
+	ret0, _ := ret[0].(readmodel.Cliente)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// PorDocumento indicates an expected call of PorDocumento.
+func (mr *MockClienteRepositorioMockRecorder) PorDocumento(ctx, documento interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PorDocumento", reflect.TypeOf((*MockClienteRepositorio)(nil).PorDocumento), ctx, documento)
+}
+
+// PorUUID mocks base method.
+func (m *MockClienteRepositorio) PorUUID(ctx context.Context, clienteUUID uuid.UUID) (readmodel.Cliente, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PorUUID", ctx, clienteUUID)
+	ret0, _ := ret[0].(readmodel.Cliente)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// PorUUID indicates an expected call of PorUUID.
+func (mr *MockClienteRepositorioMockRecorder) PorUUID(ctx, clienteUUID interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PorUUID", reflect.TypeOf((*MockClienteRepositorio)(nil).PorUUID), ctx, clienteUUID)
+}
+
+// Remover mocks base method.
+func (m *MockClienteRepositorio) Remover(ctx context.Context, clienteUUID uuid.UUID) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Remover", ctx, clienteUUID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Remover indicates an expected call of Remover.
+func (mr *MockClienteRepositorioMockRecorder) Remover(ctx, clienteUUID interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Remover", reflect.TypeOf((*MockClienteRepositorio)(nil).Remover), ctx, clienteUUID)
+}
+
+// MockVeiculoRepositorio is a mock of VeiculoRepositorio interface.
+type MockVeiculoRepositorio struct {
+	ctrl     *gomock.Controller
+	recorder *MockVeiculoRepositorioMockRecorder
+}
+
+// MockVeiculoRepositorioMockRecorder is the mock recorder for MockVeiculoRepositorio.
+type MockVeiculoRepositorioMockRecorder struct {
+	mock *MockVeiculoRepositorio
+}
+
+// NewMockVeiculoRepositorio creates a new mock instance.
+func NewMockVeiculoRepositorio(ctrl *gomock.Controller) *MockVeiculoRepositorio {
+	mock := &MockVeiculoRepositorio{ctrl: ctrl}
+	mock.recorder = &MockVeiculoRepositorioMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockVeiculoRepositorio) EXPECT() *MockVeiculoRepositorioMockRecorder {
+	return m.recorder
+}
+
+// Atualizar mocks base method.
+func (m *MockVeiculoRepositorio) Atualizar(ctx context.Context, veiculoUUID uuid.UUID, alteracao service.AlteracaoVeiculo) (readmodel.Veiculo, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Atualizar", ctx, veiculoUUID, alteracao)
+	ret0, _ := ret[0].(readmodel.Veiculo)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Atualizar indicates an expected call of Atualizar.
+func (mr *MockVeiculoRepositorioMockRecorder) Atualizar(ctx, veiculoUUID, alteracao interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Atualizar", reflect.TypeOf((*MockVeiculoRepositorio)(nil).Atualizar), ctx, veiculoUUID, alteracao)
+}
+
+// Criar mocks base method.
+func (m *MockVeiculoRepositorio) Criar(ctx context.Context, novo service.NovoVeiculo) (readmodel.Veiculo, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Criar", ctx, novo)
+	ret0, _ := ret[0].(readmodel.Veiculo)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Criar indicates an expected call of Criar.
+func (mr *MockVeiculoRepositorioMockRecorder) Criar(ctx, novo interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Criar", reflect.TypeOf((*MockVeiculoRepositorio)(nil).Criar), ctx, novo)
+}
+
+// Listar mocks base method.
+func (m *MockVeiculoRepositorio) Listar(ctx context.Context, filtro service.FiltroVeiculos) ([]readmodel.Veiculo, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Listar", ctx, filtro)
+	ret0, _ := ret[0].([]readmodel.Veiculo)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Listar indicates an expected call of Listar.
+func (mr *MockVeiculoRepositorioMockRecorder) Listar(ctx, filtro interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Listar", reflect.TypeOf((*MockVeiculoRepositorio)(nil).Listar), ctx, filtro)
+}
+
+// PorUUID mocks base method.
+func (m *MockVeiculoRepositorio) PorUUID(ctx context.Context, veiculoUUID uuid.UUID) (readmodel.Veiculo, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PorUUID", ctx, veiculoUUID)
+	ret0, _ := ret[0].(readmodel.Veiculo)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// PorUUID indicates an expected call of PorUUID.
+func (mr *MockVeiculoRepositorioMockRecorder) PorUUID(ctx, veiculoUUID interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PorUUID", reflect.TypeOf((*MockVeiculoRepositorio)(nil).PorUUID), ctx, veiculoUUID)
+}
+
+// Remover mocks base method.
+func (m *MockVeiculoRepositorio) Remover(ctx context.Context, veiculoUUID uuid.UUID) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Remover", ctx, veiculoUUID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Remover indicates an expected call of Remover.
+func (mr *MockVeiculoRepositorioMockRecorder) Remover(ctx, veiculoUUID interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Remover", reflect.TypeOf((*MockVeiculoRepositorio)(nil).Remover), ctx, veiculoUUID)
+}
+
+// MockServicoRepositorio is a mock of ServicoRepositorio interface.
+type MockServicoRepositorio struct {
+	ctrl     *gomock.Controller
+	recorder *MockServicoRepositorioMockRecorder
+}
+
+// MockServicoRepositorioMockRecorder is the mock recorder for MockServicoRepositorio.
+type MockServicoRepositorioMockRecorder struct {
+	mock *MockServicoRepositorio
+}
+
+// NewMockServicoRepositorio creates a new mock instance.
+func NewMockServicoRepositorio(ctrl *gomock.Controller) *MockServicoRepositorio {
+	mock := &MockServicoRepositorio{ctrl: ctrl}
+	mock.recorder = &MockServicoRepositorioMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockServicoRepositorio) EXPECT() *MockServicoRepositorioMockRecorder {
+	return m.recorder
+}
+
+// Atualizar mocks base method.
+func (m *MockServicoRepositorio) Atualizar(ctx context.Context, servicoUUID uuid.UUID, alteracao service.AlteracaoServico) (readmodel.Servico, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Atualizar", ctx, servicoUUID, alteracao)
+	ret0, _ := ret[0].(readmodel.Servico)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Atualizar indicates an expected call of Atualizar.
+func (mr *MockServicoRepositorioMockRecorder) Atualizar(ctx, servicoUUID, alteracao interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Atualizar", reflect.TypeOf((*MockServicoRepositorio)(nil).Atualizar), ctx, servicoUUID, alteracao)
+}
+
+// Criar mocks base method.
+func (m *MockServicoRepositorio) Criar(ctx context.Context, novo service.NovoServico) (readmodel.Servico, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Criar", ctx, novo)
+	ret0, _ := ret[0].(readmodel.Servico)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Criar indicates an expected call of Criar.
+func (mr *MockServicoRepositorioMockRecorder) Criar(ctx, novo interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Criar", reflect.TypeOf((*MockServicoRepositorio)(nil).Criar), ctx, novo)
+}
+
+// Inativar mocks base method.
+func (m *MockServicoRepositorio) Inativar(ctx context.Context, servicoUUID uuid.UUID) (readmodel.Servico, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Inativar", ctx, servicoUUID)
+	ret0, _ := ret[0].(readmodel.Servico)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Inativar indicates an expected call of Inativar.
+func (mr *MockServicoRepositorioMockRecorder) Inativar(ctx, servicoUUID interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Inativar", reflect.TypeOf((*MockServicoRepositorio)(nil).Inativar), ctx, servicoUUID)
+}
+
+// Listar mocks base method.
+func (m *MockServicoRepositorio) Listar(ctx context.Context, filtro service.FiltroServicos) ([]readmodel.Servico, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Listar", ctx, filtro)
+	ret0, _ := ret[0].([]readmodel.Servico)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Listar indicates an expected call of Listar.
+func (mr *MockServicoRepositorioMockRecorder) Listar(ctx, filtro interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Listar", reflect.TypeOf((*MockServicoRepositorio)(nil).Listar), ctx, filtro)
+}
+
+// PorUUID mocks base method.
+func (m *MockServicoRepositorio) PorUUID(ctx context.Context, servicoUUID uuid.UUID) (readmodel.Servico, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PorUUID", ctx, servicoUUID)
+	ret0, _ := ret[0].(readmodel.Servico)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// PorUUID indicates an expected call of PorUUID.
+func (mr *MockServicoRepositorioMockRecorder) PorUUID(ctx, servicoUUID interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PorUUID", reflect.TypeOf((*MockServicoRepositorio)(nil).PorUUID), ctx, servicoUUID)
+}

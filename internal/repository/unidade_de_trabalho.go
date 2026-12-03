@@ -6,8 +6,6 @@ package repository
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 
 	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/estoque"
@@ -44,11 +42,3 @@ func (r repositorios) OrdemServico() ordemservico.Repositorio {
 }
 func (r repositorios) Pecas() estoque.Repositorio { return &PecaRepositorio{q: r.q} }
 func (r repositorios) Catalogo() service.Catalogo { return &Catalogo{q: r.q} }
-
-// naoEncontrado troca sql.ErrNoRows pelo erro de domínio do recurso.
-func naoEncontrado(err error, alvo error) error {
-	if errors.Is(err, sql.ErrNoRows) {
-		return alvo
-	}
-	return err
-}

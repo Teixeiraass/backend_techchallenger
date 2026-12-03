@@ -100,7 +100,7 @@ func (r *PecaRepositorio) Salvar(ctx context.Context, peca *estoque.Peca) error 
 		})
 	}
 	if err != nil {
-		if service.IsUniqueViolation(err) {
+		if violaUnicidade(err) {
 			return service.ErrCodigoPecaDuplicado
 		}
 		return naoEncontrado(err, service.ErrPecaNaoEncontrada)
