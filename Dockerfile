@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.26.10-alpine3.23 AS builder
+FROM golang:1.26.11-alpine3.23 AS builder
 WORKDIR /app
 # O migrate é compilado aqui (só com o driver postgres) em vez de baixar o
 # binário pronto: assim ele usa o mesmo Go corrigido da API e passa no Trivy.
