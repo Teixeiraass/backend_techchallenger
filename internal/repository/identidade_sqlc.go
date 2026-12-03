@@ -31,7 +31,7 @@ func (r *UsuarioRepositorio) Criar(ctx context.Context, novo service.NovoUsuario
 		}
 		return readmodel.Usuario{}, err
 	}
-	return readmodel.DeUsuario(linha), nil
+	return deUsuario(linha), nil
 }
 
 func (r *UsuarioRepositorio) PorUUID(ctx context.Context, usuarioUUID uuid.UUID) (readmodel.Usuario, error) {
@@ -39,7 +39,7 @@ func (r *UsuarioRepositorio) PorUUID(ctx context.Context, usuarioUUID uuid.UUID)
 	if err != nil {
 		return readmodel.Usuario{}, naoEncontrado(err, service.ErrUsuarioNaoEncontrado)
 	}
-	return readmodel.DeUsuario(linha), nil
+	return deUsuario(linha), nil
 }
 
 func (r *UsuarioRepositorio) CredenciaisPorEmail(ctx context.Context, email string) (service.Credenciais, error) {
@@ -47,7 +47,7 @@ func (r *UsuarioRepositorio) CredenciaisPorEmail(ctx context.Context, email stri
 	if err != nil {
 		return service.Credenciais{}, naoEncontrado(err, service.ErrUsuarioNaoEncontrado)
 	}
-	return service.Credenciais{Usuario: readmodel.DeUsuario(linha), HashSenha: linha.HashedPassword}, nil
+	return service.Credenciais{Usuario: deUsuario(linha), HashSenha: linha.HashedPassword}, nil
 }
 
 func (r *UsuarioRepositorio) Listar(ctx context.Context, pagina service.Pagina) ([]readmodel.Usuario, error) {
@@ -57,7 +57,7 @@ func (r *UsuarioRepositorio) Listar(ctx context.Context, pagina service.Pagina) 
 	}
 	usuarios := make([]readmodel.Usuario, 0, len(linhas))
 	for _, linha := range linhas {
-		usuarios = append(usuarios, readmodel.DeUsuario(linha))
+		usuarios = append(usuarios, deUsuario(linha))
 	}
 	return usuarios, nil
 }
@@ -67,7 +67,7 @@ func (r *UsuarioRepositorio) DefinirAtivo(ctx context.Context, usuarioUUID uuid.
 	if err != nil {
 		return readmodel.Usuario{}, naoEncontrado(err, service.ErrUsuarioNaoEncontrado)
 	}
-	return readmodel.DeUsuario(linha), nil
+	return deUsuario(linha), nil
 }
 
 // SessaoRepositorio implementa service.SessaoRepositorio sobre o sqlc.

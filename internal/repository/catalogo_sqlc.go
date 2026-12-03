@@ -29,7 +29,7 @@ func (c *Catalogo) ClientePorDocumento(ctx context.Context, documento string) (r
 	if err != nil {
 		return readmodel.Cliente{}, naoEncontrado(err, service.ErrClienteNaoEncontrado)
 	}
-	return readmodel.DeCliente(cli), nil
+	return deCliente(cli), nil
 }
 
 func (c *Catalogo) ClientePorID(ctx context.Context, clienteID int64) (readmodel.Cliente, error) {
@@ -37,7 +37,7 @@ func (c *Catalogo) ClientePorID(ctx context.Context, clienteID int64) (readmodel
 	if err != nil {
 		return readmodel.Cliente{}, naoEncontrado(err, service.ErrClienteNaoEncontrado)
 	}
-	return readmodel.DeCliente(cli), nil
+	return deCliente(cli), nil
 }
 
 func (c *Catalogo) VeiculoPorPlaca(ctx context.Context, placa string) (readmodel.Veiculo, error) {
@@ -45,7 +45,7 @@ func (c *Catalogo) VeiculoPorPlaca(ctx context.Context, placa string) (readmodel
 	if err != nil {
 		return readmodel.Veiculo{}, naoEncontrado(err, service.ErrVeiculoNaoEncontrado)
 	}
-	return readmodel.DeVeiculo(v, uuid.Nil), nil
+	return deVeiculo(v, uuid.Nil), nil
 }
 
 func (c *Catalogo) VeiculoPorID(ctx context.Context, veiculoID int64) (readmodel.Veiculo, error) {
@@ -53,7 +53,7 @@ func (c *Catalogo) VeiculoPorID(ctx context.Context, veiculoID int64) (readmodel
 	if err != nil {
 		return readmodel.Veiculo{}, naoEncontrado(err, service.ErrVeiculoNaoEncontrado)
 	}
-	return readmodel.DeVeiculo(v, uuid.Nil), nil
+	return deVeiculo(v, uuid.Nil), nil
 }
 
 func (c *Catalogo) HistoricoDaOS(ctx context.Context, osID int64) ([]readmodel.HistoricoStatus, error) {
@@ -63,7 +63,7 @@ func (c *Catalogo) HistoricoDaOS(ctx context.Context, osID int64) ([]readmodel.H
 	}
 	historico := make([]readmodel.HistoricoStatus, 0, len(rows))
 	for _, h := range rows {
-		historico = append(historico, readmodel.DeHistoricoStatus(h))
+		historico = append(historico, deHistoricoStatus(h))
 	}
 	return historico, nil
 }

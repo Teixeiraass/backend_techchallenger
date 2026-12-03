@@ -35,7 +35,9 @@ func TestHandleError(t *testing.T) {
 		{"Forbidden", domain.NewForbiddenError("F", "proibido"), http.StatusForbidden, `{"error":"proibido","code":"F"}`},
 		{"Unauthorized", domain.NewUnauthorizedError("U", "sem acesso"), http.StatusUnauthorized, `{"error":"sem acesso","code":"U"}`},
 		{"WrappedDomain", fmt.Errorf("%w: Filtro", domain.NewConflictError("E", "estoque")), http.StatusConflict, `{"error":"estoque: Filtro","code":"E"}`},
-		{"NoRows", sql.ErrNoRows, http.StatusNotFound, `{"error":"recurso não encontrado","code":"NAO_ENCONTRADO"}`},
+		// Erro de driver que escapar de um adaptador é falha interna: o handler
+		// não interpreta erros do banco.
+		{"ErroDeDriver", sql.ErrNoRows, http.StatusInternalServerError, `{"error":"erro interno do servidor","code":"ERRO_INTERNO"}`},
 		{"Internal", errors.New("pq: password authentication failed"), http.StatusInternalServerError, `{"error":"erro interno do servidor","code":"ERRO_INTERNO"}`},
 	}
 

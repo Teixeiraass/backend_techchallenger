@@ -1,13 +1,10 @@
 package service
 
-import (
-	"database/sql"
-	"errors"
+import "github.com/Teixeiraass/backend_techchallenger/internal/domain"
 
-	"github.com/Teixeiraass/backend_techchallenger/internal/domain"
-	"github.com/lib/pq"
-)
-
+// Erros da aplicação. Os adaptadores de internal/repository traduzem para
+// eles os erros do banco (linha não encontrada, unicidade, chave
+// estrangeira); os casos de uso e o handler nunca veem erro de driver.
 var (
 	ErrUsuarioNaoEncontrado   = domain.NewNotFoundError("USUARIO_NAO_ENCONTRADO", "usuário não encontrado")
 	ErrEmailDuplicado         = domain.NewConflictError("EMAIL_DUPLICADO", "já existe um usuário com este e-mail")
@@ -29,23 +26,3 @@ var (
 	ErrDataInvalida           = domain.NewValidationError("DATA_INVALIDA", "data inválida: use o formato AAAA-MM-DD")
 	ErrIntervaloDatasInvalido = domain.NewValidationError("INTERVALO_INVALIDO", "data_inicio deve ser anterior a data_fim")
 )
-
-// IsUniqueViolation informa se o erro do banco é violação de unicidade.
-func IsUniqueViolation(err error) bool {
-	var pqErr *pq.Error
-	return errors.As(err, &pqErr) && pqErr.Code.Name() == "unique_violation"
-}
-
-// IsForeignKeyViolation informa se o erro do banco é violação de chave estrangeira.
-func IsForeignKeyViolation(err error) bool {
-	var pqErr *pq.Error
-	return errors.As(err, &pqErr) && pqErr.Code.Name() == "foreign_key_violation"
-}
-
-// notFound troca sql.ErrNoRows pelo erro de domínio do recurso.
-func notFound(err error, target error) error {
-	if errors.Is(err, sql.ErrNoRows) {
-		return target
-	}
-	return err
-}

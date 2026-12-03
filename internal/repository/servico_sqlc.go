@@ -31,7 +31,7 @@ func (r *ServicoRepositorio) Criar(ctx context.Context, novo service.NovoServico
 		}
 		return readmodel.Servico{}, err
 	}
-	return readmodel.DeServico(row), nil
+	return deServico(row), nil
 }
 
 func (r *ServicoRepositorio) PorUUID(ctx context.Context, servicoUUID uuid.UUID) (readmodel.Servico, error) {
@@ -39,7 +39,7 @@ func (r *ServicoRepositorio) PorUUID(ctx context.Context, servicoUUID uuid.UUID)
 	if err != nil {
 		return readmodel.Servico{}, naoEncontrado(err, service.ErrServicoNaoEncontrado)
 	}
-	return readmodel.DeServico(row), nil
+	return deServico(row), nil
 }
 
 func (r *ServicoRepositorio) Listar(ctx context.Context, filtro service.FiltroServicos) ([]readmodel.Servico, error) {
@@ -54,7 +54,7 @@ func (r *ServicoRepositorio) Listar(ctx context.Context, filtro service.FiltroSe
 	}
 	servicos := make([]readmodel.Servico, 0, len(rows))
 	for _, row := range rows {
-		servicos = append(servicos, readmodel.DeServico(row))
+		servicos = append(servicos, deServico(row))
 	}
 	return servicos, nil
 }
@@ -74,7 +74,7 @@ func (r *ServicoRepositorio) Atualizar(ctx context.Context, servicoUUID uuid.UUI
 		}
 		return readmodel.Servico{}, naoEncontrado(err, service.ErrServicoNaoEncontrado)
 	}
-	return readmodel.DeServico(row), nil
+	return deServico(row), nil
 }
 
 func (r *ServicoRepositorio) Inativar(ctx context.Context, servicoUUID uuid.UUID) (readmodel.Servico, error) {
@@ -82,5 +82,5 @@ func (r *ServicoRepositorio) Inativar(ctx context.Context, servicoUUID uuid.UUID
 	if err != nil {
 		return readmodel.Servico{}, naoEncontrado(err, service.ErrServicoNaoEncontrado)
 	}
-	return readmodel.DeServico(row), nil
+	return deServico(row), nil
 }

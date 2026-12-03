@@ -33,7 +33,7 @@ func (r *ClienteRepositorio) Criar(ctx context.Context, novo service.NovoCliente
 		}
 		return readmodel.Cliente{}, err
 	}
-	return readmodel.DeCliente(row), nil
+	return deCliente(row), nil
 }
 
 func (r *ClienteRepositorio) PorUUID(ctx context.Context, clienteUUID uuid.UUID) (readmodel.Cliente, error) {
@@ -41,7 +41,7 @@ func (r *ClienteRepositorio) PorUUID(ctx context.Context, clienteUUID uuid.UUID)
 	if err != nil {
 		return readmodel.Cliente{}, naoEncontrado(err, service.ErrClienteNaoEncontrado)
 	}
-	return readmodel.DeCliente(row), nil
+	return deCliente(row), nil
 }
 
 func (r *ClienteRepositorio) PorDocumento(ctx context.Context, documento string) (readmodel.Cliente, error) {
@@ -49,7 +49,7 @@ func (r *ClienteRepositorio) PorDocumento(ctx context.Context, documento string)
 	if err != nil {
 		return readmodel.Cliente{}, naoEncontrado(err, service.ErrClienteNaoEncontrado)
 	}
-	return readmodel.DeCliente(row), nil
+	return deCliente(row), nil
 }
 
 func (r *ClienteRepositorio) Listar(ctx context.Context, filtro service.FiltroClientes) ([]readmodel.Cliente, error) {
@@ -63,7 +63,7 @@ func (r *ClienteRepositorio) Listar(ctx context.Context, filtro service.FiltroCl
 	}
 	clientes := make([]readmodel.Cliente, 0, len(rows))
 	for _, row := range rows {
-		clientes = append(clientes, readmodel.DeCliente(row))
+		clientes = append(clientes, deCliente(row))
 	}
 	return clientes, nil
 }
@@ -78,7 +78,7 @@ func (r *ClienteRepositorio) Atualizar(ctx context.Context, clienteUUID uuid.UUI
 	if err != nil {
 		return readmodel.Cliente{}, naoEncontrado(err, service.ErrClienteNaoEncontrado)
 	}
-	return readmodel.DeCliente(row), nil
+	return deCliente(row), nil
 }
 
 func (r *ClienteRepositorio) Remover(ctx context.Context, clienteUUID uuid.UUID) error {
@@ -114,7 +114,7 @@ func (r *VeiculoRepositorio) Criar(ctx context.Context, novo service.NovoVeiculo
 		}
 		return readmodel.Veiculo{}, err
 	}
-	return readmodel.DeVeiculo(row, uuid.Nil), nil
+	return deVeiculo(row, uuid.Nil), nil
 }
 
 func (r *VeiculoRepositorio) PorUUID(ctx context.Context, veiculoUUID uuid.UUID) (readmodel.Veiculo, error) {
@@ -122,7 +122,7 @@ func (r *VeiculoRepositorio) PorUUID(ctx context.Context, veiculoUUID uuid.UUID)
 	if err != nil {
 		return readmodel.Veiculo{}, naoEncontrado(err, service.ErrVeiculoNaoEncontrado)
 	}
-	return readmodel.DeVeiculo(row.Veiculo, row.ClienteUuid), nil
+	return deVeiculo(row.Veiculo, row.ClienteUuid), nil
 }
 
 func (r *VeiculoRepositorio) Listar(ctx context.Context, filtro service.FiltroVeiculos) ([]readmodel.Veiculo, error) {
@@ -136,7 +136,7 @@ func (r *VeiculoRepositorio) Listar(ctx context.Context, filtro service.FiltroVe
 	}
 	veiculos := make([]readmodel.Veiculo, 0, len(rows))
 	for _, row := range rows {
-		veiculos = append(veiculos, readmodel.DeVeiculo(row.Veiculo, row.ClienteUuid))
+		veiculos = append(veiculos, deVeiculo(row.Veiculo, row.ClienteUuid))
 	}
 	return veiculos, nil
 }
@@ -155,7 +155,7 @@ func (r *VeiculoRepositorio) Atualizar(ctx context.Context, veiculoUUID uuid.UUI
 		}
 		return readmodel.Veiculo{}, naoEncontrado(err, service.ErrVeiculoNaoEncontrado)
 	}
-	return readmodel.DeVeiculo(row, uuid.Nil), nil
+	return deVeiculo(row, uuid.Nil), nil
 }
 
 func (r *VeiculoRepositorio) Remover(ctx context.Context, veiculoUUID uuid.UUID) error {

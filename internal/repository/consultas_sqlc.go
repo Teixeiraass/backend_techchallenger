@@ -61,7 +61,7 @@ func (c *ConsultaEstoque) Movimentos(ctx context.Context, pecaID int64, pagina s
 	}
 	movimentos := make([]readmodel.MovimentoEstoque, 0, len(linhas))
 	for _, linha := range linhas {
-		movimentos = append(movimentos, readmodel.DeMovimentoEstoque(linha))
+		movimentos = append(movimentos, deMovimentoEstoque(linha))
 	}
 	return movimentos, nil
 }
@@ -87,7 +87,7 @@ func (c *ConsultaOrdensServico) Listar(ctx context.Context, filtro service.Filtr
 	}
 	resumos := make([]readmodel.OrdemServicoResumo, 0, len(linhas))
 	for _, linha := range linhas {
-		resumos = append(resumos, readmodel.DeOrdemServicoResumo(linha))
+		resumos = append(resumos, deOrdemServicoResumo(linha))
 	}
 	return resumos, nil
 }
