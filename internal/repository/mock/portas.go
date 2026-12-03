@@ -587,3 +587,167 @@ func (mr *MockServicoRepositorioMockRecorder) PorUUID(ctx, servicoUUID interface
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PorUUID", reflect.TypeOf((*MockServicoRepositorio)(nil).PorUUID), ctx, servicoUUID)
 }
+
+// MockUsuarioRepositorio is a mock of UsuarioRepositorio interface.
+type MockUsuarioRepositorio struct {
+	ctrl     *gomock.Controller
+	recorder *MockUsuarioRepositorioMockRecorder
+}
+
+// MockUsuarioRepositorioMockRecorder is the mock recorder for MockUsuarioRepositorio.
+type MockUsuarioRepositorioMockRecorder struct {
+	mock *MockUsuarioRepositorio
+}
+
+// NewMockUsuarioRepositorio creates a new mock instance.
+func NewMockUsuarioRepositorio(ctrl *gomock.Controller) *MockUsuarioRepositorio {
+	mock := &MockUsuarioRepositorio{ctrl: ctrl}
+	mock.recorder = &MockUsuarioRepositorioMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockUsuarioRepositorio) EXPECT() *MockUsuarioRepositorioMockRecorder {
+	return m.recorder
+}
+
+// CredenciaisPorEmail mocks base method.
+func (m *MockUsuarioRepositorio) CredenciaisPorEmail(ctx context.Context, email string) (service.Credenciais, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CredenciaisPorEmail", ctx, email)
+	ret0, _ := ret[0].(service.Credenciais)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CredenciaisPorEmail indicates an expected call of CredenciaisPorEmail.
+func (mr *MockUsuarioRepositorioMockRecorder) CredenciaisPorEmail(ctx, email interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CredenciaisPorEmail", reflect.TypeOf((*MockUsuarioRepositorio)(nil).CredenciaisPorEmail), ctx, email)
+}
+
+// Criar mocks base method.
+func (m *MockUsuarioRepositorio) Criar(ctx context.Context, novo service.NovoUsuario) (readmodel.Usuario, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Criar", ctx, novo)
+	ret0, _ := ret[0].(readmodel.Usuario)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Criar indicates an expected call of Criar.
+func (mr *MockUsuarioRepositorioMockRecorder) Criar(ctx, novo interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Criar", reflect.TypeOf((*MockUsuarioRepositorio)(nil).Criar), ctx, novo)
+}
+
+// DefinirAtivo mocks base method.
+func (m *MockUsuarioRepositorio) DefinirAtivo(ctx context.Context, usuarioUUID uuid.UUID, ativo bool) (readmodel.Usuario, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DefinirAtivo", ctx, usuarioUUID, ativo)
+	ret0, _ := ret[0].(readmodel.Usuario)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DefinirAtivo indicates an expected call of DefinirAtivo.
+func (mr *MockUsuarioRepositorioMockRecorder) DefinirAtivo(ctx, usuarioUUID, ativo interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DefinirAtivo", reflect.TypeOf((*MockUsuarioRepositorio)(nil).DefinirAtivo), ctx, usuarioUUID, ativo)
+}
+
+// Listar mocks base method.
+func (m *MockUsuarioRepositorio) Listar(ctx context.Context, pagina service.Pagina) ([]readmodel.Usuario, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Listar", ctx, pagina)
+	ret0, _ := ret[0].([]readmodel.Usuario)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Listar indicates an expected call of Listar.
+func (mr *MockUsuarioRepositorioMockRecorder) Listar(ctx, pagina interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Listar", reflect.TypeOf((*MockUsuarioRepositorio)(nil).Listar), ctx, pagina)
+}
+
+// PorUUID mocks base method.
+func (m *MockUsuarioRepositorio) PorUUID(ctx context.Context, usuarioUUID uuid.UUID) (readmodel.Usuario, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PorUUID", ctx, usuarioUUID)
+	ret0, _ := ret[0].(readmodel.Usuario)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// PorUUID indicates an expected call of PorUUID.
+func (mr *MockUsuarioRepositorioMockRecorder) PorUUID(ctx, usuarioUUID interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PorUUID", reflect.TypeOf((*MockUsuarioRepositorio)(nil).PorUUID), ctx, usuarioUUID)
+}
+
+// MockSessaoRepositorio is a mock of SessaoRepositorio interface.
+type MockSessaoRepositorio struct {
+	ctrl     *gomock.Controller
+	recorder *MockSessaoRepositorioMockRecorder
+}
+
+// MockSessaoRepositorioMockRecorder is the mock recorder for MockSessaoRepositorio.
+type MockSessaoRepositorioMockRecorder struct {
+	mock *MockSessaoRepositorio
+}
+
+// NewMockSessaoRepositorio creates a new mock instance.
+func NewMockSessaoRepositorio(ctrl *gomock.Controller) *MockSessaoRepositorio {
+	mock := &MockSessaoRepositorio{ctrl: ctrl}
+	mock.recorder = &MockSessaoRepositorioMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockSessaoRepositorio) EXPECT() *MockSessaoRepositorioMockRecorder {
+	return m.recorder
+}
+
+// Bloquear mocks base method.
+func (m *MockSessaoRepositorio) Bloquear(ctx context.Context, sessaoID uuid.UUID) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Bloquear", ctx, sessaoID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Bloquear indicates an expected call of Bloquear.
+func (mr *MockSessaoRepositorioMockRecorder) Bloquear(ctx, sessaoID interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Bloquear", reflect.TypeOf((*MockSessaoRepositorio)(nil).Bloquear), ctx, sessaoID)
+}
+
+// Criar mocks base method.
+func (m *MockSessaoRepositorio) Criar(ctx context.Context, sessao service.Sessao) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Criar", ctx, sessao)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Criar indicates an expected call of Criar.
+func (mr *MockSessaoRepositorioMockRecorder) Criar(ctx, sessao interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Criar", reflect.TypeOf((*MockSessaoRepositorio)(nil).Criar), ctx, sessao)
+}
+
+// PorID mocks base method.
+func (m *MockSessaoRepositorio) PorID(ctx context.Context, sessaoID uuid.UUID) (service.Sessao, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "PorID", ctx, sessaoID)
+	ret0, _ := ret[0].(service.Sessao)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// PorID indicates an expected call of PorID.
+func (mr *MockSessaoRepositorioMockRecorder) PorID(ctx, sessaoID interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PorID", reflect.TypeOf((*MockSessaoRepositorio)(nil).PorID), ctx, sessaoID)
+}

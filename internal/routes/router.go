@@ -1,18 +1,18 @@
 package routes
 
 import (
-	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
+	"github.com/Teixeiraass/backend_techchallenger/internal/middleware"
 	"github.com/Teixeiraass/backend_techchallenger/token"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func Setup(tokenMaker token.Maker, store db.Store, handlers Handlers) *gin.Engine {
+func Setup(tokenMaker token.Maker, usuarios middleware.LeitorDeUsuarios, handlers Handlers) *gin.Engine {
 	router := gin.Default()
 
 	registerSwaggerRoutes(router)
-	registerV1Routes(router, tokenMaker, store, handlers)
+	registerV1Routes(router, tokenMaker, usuarios, handlers)
 
 	return router
 }

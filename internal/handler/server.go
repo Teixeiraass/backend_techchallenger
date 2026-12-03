@@ -46,7 +46,7 @@ func NewServer(config util.Config, store db.Store, despachante *eventos.Despacha
 		config:              config,
 		store:               store,
 		tokenMaker:          tokenMaker,
-		UsuarioService:      service.NewUsuarioService(store, tokenMaker, config),
+		UsuarioService:      service.NewUsuarioService(repository.NewUsuarioRepositorio(store), repository.NewSessaoRepositorio(store), tokenMaker, config),
 		ClienteService:      service.NewClienteService(clientes),
 		VeiculoService:      service.NewVeiculoService(repository.NewVeiculoRepositorio(store), clientes),
 		ServicoService:      service.NewServicoService(repository.NewServicoRepositorio(store)),
@@ -56,7 +56,7 @@ func NewServer(config util.Config, store db.Store, despachante *eventos.Despacha
 		despachante:         despachante,
 	}
 
-	server.router = routes.Setup(server.tokenMaker, server.store, server)
+	server.router = routes.Setup(server.tokenMaker, server.UsuarioService, server)
 
 	return server, nil
 }

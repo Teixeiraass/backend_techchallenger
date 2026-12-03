@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/estoque"
@@ -148,4 +149,55 @@ type FiltroServicos struct {
 	Busca        string
 	ApenasAtivos bool
 	Pagina
+}
+
+// UsuarioRepositorio é a porta de persistência dos usuários internos da
+// oficina (administrador, atendente e mecânico).
+type UsuarioRepositorio interface {
+	Criar(ctx context.Context, novo NovoUsuario) (readmodel.Usuario, error)
+	PorUUID(ctx context.Context, usuarioUUID uuid.UUID) (readmodel.Usuario, error)
+	// CredenciaisPorEmail é a única leitura que devolve o hash da senha; só o
+	// login a usa.
+	CredenciaisPorEmail(ctx context.Context, email string) (Credenciais, error)
+	Listar(ctx context.Context, pagina Pagina) ([]readmodel.Usuario, error)
+	DefinirAtivo(ctx context.Context, usuarioUUID uuid.UUID, ativo bool) (readmodel.Usuario, error)
+}
+
+type NovoUsuario struct {
+	Nome      string
+	Email     string
+	HashSenha string
+	Papel     string
+}
+
+// Credenciais junta o usuário ao hash da senha para a conferência do login.
+type Credenciais struct {
+	Usuario   readmodel.Usuario
+	HashSenha string
+}
+
+// SessaoRepositorio guarda as sessões abertas no login: é por elas que o
+// refresh token é conferido e revogado.
+type SessaoRepositorio interface {
+	Criar(ctx context.Context, sessao Sessao) error
+	PorID(ctx context.Context, sessaoID uuid.UUID) (Sessao, error)
+	Bloquear(ctx context.Context, sessaoID uuid.UUID) error
+}
+
+type Sessao struct {
+	ID           uuid.UUID
+	UsuarioID    int64
+	RefreshToken string
+	UserAgent    string
+	IPCliente    string
+	Bloqueada    bool
+	ExpiraEm     time.Time
+}
+
+// Vale diz se a sessão ainda pode renovar o token de acesso de quem a apresenta.
+func (s Sessao) Vale(usuarioID int64, refreshToken string, agora time.Time) bool {
+	return !s.Bloqueada &&
+		s.UsuarioID == usuarioID &&
+		s.RefreshToken == refreshToken &&
+		!agora.After(s.ExpiraEm)
 }

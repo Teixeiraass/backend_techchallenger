@@ -2,11 +2,9 @@ package service
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"time"
 
-	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
 	"github.com/Teixeiraass/backend_techchallenger/internal/dto"
 	"github.com/Teixeiraass/backend_techchallenger/internal/readmodel"
 	"github.com/Teixeiraass/backend_techchallenger/token"
@@ -15,120 +13,80 @@ import (
 )
 
 type UsuarioService interface {
-	CriarUsuario(ctx context.Context, req dto.CriarUsuarioRequest) (*db.Usuario, error)
-	BuscarUsuario(ctx context.Context, usuarioUUID uuid.UUID) (*db.Usuario, error)
-	ListarUsuarios(ctx context.Context, paginacao dto.PaginacaoQuery) ([]db.Usuario, error)
-	AtualizarAtivo(ctx context.Context, usuarioUUID uuid.UUID, ativo bool) (*db.Usuario, error)
+	CriarUsuario(ctx context.Context, req dto.CriarUsuarioRequest) (readmodel.Usuario, error)
+	BuscarUsuario(ctx context.Context, usuarioUUID uuid.UUID) (readmodel.Usuario, error)
+	ListarUsuarios(ctx context.Context, paginacao dto.PaginacaoQuery) ([]readmodel.Usuario, error)
+	AtualizarAtivo(ctx context.Context, usuarioUUID uuid.UUID, ativo bool) (readmodel.Usuario, error)
 	Login(ctx context.Context, req dto.LoginRequest, userAgent string, clientIp string) (*dto.LoginResponse, error)
 	RenewAccessToken(ctx context.Context, req dto.RenewAccessTokenRequest) (*dto.RenewAccessTokenResponse, error)
 	Logout(ctx context.Context, sessionID uuid.UUID, usuarioID int64) error
 }
 
 type usuarioService struct {
-	store      db.Store
+	usuarios   UsuarioRepositorio
+	sessoes    SessaoRepositorio
 	tokenMaker token.Maker
 	config     util.Config
 }
 
-func NewUsuarioService(store db.Store, tokenMaker token.Maker, config util.Config) UsuarioService {
+func NewUsuarioService(usuarios UsuarioRepositorio, sessoes SessaoRepositorio, tokenMaker token.Maker, config util.Config) UsuarioService {
 	return &usuarioService{
-		store:      store,
+		usuarios:   usuarios,
+		sessoes:    sessoes,
 		tokenMaker: tokenMaker,
 		config:     config,
 	}
 }
 
-func (s *usuarioService) CriarUsuario(ctx context.Context, req dto.CriarUsuarioRequest) (*db.Usuario, error) {
-	hashedPassword, err := util.HashPassword(req.Senha)
+func (s *usuarioService) CriarUsuario(ctx context.Context, req dto.CriarUsuarioRequest) (readmodel.Usuario, error) {
+	hashSenha, err := util.HashPassword(req.Senha)
 	if err != nil {
-		return nil, err
+		return readmodel.Usuario{}, err
 	}
-
-	usuario, err := s.store.CreateUsuario(ctx, db.CreateUsuarioParams{
-		Nome:           req.Nome,
-		Email:          req.Email,
-		HashedPassword: hashedPassword,
-		Papel:          req.Papel,
-	})
-	if err != nil {
-		if IsUniqueViolation(err) {
-			return nil, ErrEmailDuplicado
-		}
-		return nil, err
-	}
-	return &usuario, nil
-}
-
-func (s *usuarioService) BuscarUsuario(ctx context.Context, usuarioUUID uuid.UUID) (*db.Usuario, error) {
-	usuario, err := s.store.GetUsuario(ctx, usuarioUUID)
-	if err != nil {
-		return nil, notFound(err, ErrUsuarioNaoEncontrado)
-	}
-	return &usuario, nil
-}
-
-func (s *usuarioService) ListarUsuarios(ctx context.Context, paginacao dto.PaginacaoQuery) ([]db.Usuario, error) {
-	return s.store.ListUsuarios(ctx, db.ListUsuariosParams{
-		Limit:  paginacao.Limite(),
-		Offset: paginacao.Deslocamento(),
+	return s.usuarios.Criar(ctx, NovoUsuario{
+		Nome:      req.Nome,
+		Email:     req.Email,
+		HashSenha: hashSenha,
+		Papel:     req.Papel,
 	})
 }
 
-func (s *usuarioService) AtualizarAtivo(ctx context.Context, usuarioUUID uuid.UUID, ativo bool) (*db.Usuario, error) {
-	usuario, err := s.store.UpdateUsuarioAtivo(ctx, db.UpdateUsuarioAtivoParams{Uuid: usuarioUUID, Ativo: ativo})
-	if err != nil {
-		return nil, notFound(err, ErrUsuarioNaoEncontrado)
-	}
-	return &usuario, nil
+func (s *usuarioService) BuscarUsuario(ctx context.Context, usuarioUUID uuid.UUID) (readmodel.Usuario, error) {
+	return s.usuarios.PorUUID(ctx, usuarioUUID)
+}
+
+func (s *usuarioService) ListarUsuarios(ctx context.Context, paginacao dto.PaginacaoQuery) ([]readmodel.Usuario, error) {
+	return s.usuarios.Listar(ctx, paginaDe(paginacao))
+}
+
+func (s *usuarioService) AtualizarAtivo(ctx context.Context, usuarioUUID uuid.UUID, ativo bool) (readmodel.Usuario, error) {
+	return s.usuarios.DefinirAtivo(ctx, usuarioUUID, ativo)
 }
 
 func (s *usuarioService) Login(ctx context.Context, req dto.LoginRequest, userAgent string, clientIp string) (*dto.LoginResponse, error) {
-	usuario, err := s.store.GetUsuarioByEmail(ctx, req.Email)
-	if err != nil {
-		// Mesmo erro para e-mail inexistente e senha errada: não revela quais e-mails existem.
-		return nil, notFound(err, ErrCredenciaisInvalidas)
-	}
-
-	if err := util.CheckPassword(req.Senha, usuario.HashedPassword); err != nil {
-		return nil, ErrCredenciaisInvalidas
-	}
-
-	if !usuario.Ativo {
-		return nil, ErrUsuarioInativo
-	}
-
-	accessToken, accessPayload, err := s.tokenMaker.CreateToken(
-		usuario.Email,
-		usuario.ID,
-		usuario.Uuid,
-		usuario.Papel,
-		s.config.AccessTokenDuration,
-	)
+	usuario, err := s.autenticar(ctx, req)
 	if err != nil {
 		return nil, err
 	}
 
-	refreshToken, refreshPayload, err := s.tokenMaker.CreateToken(
-		usuario.Email,
-		usuario.ID,
-		usuario.Uuid,
-		usuario.Papel,
-		s.config.RefreshTokenDuration,
-	)
+	accessToken, accessPayload, err := s.emitirToken(usuario, s.config.AccessTokenDuration)
+	if err != nil {
+		return nil, err
+	}
+	refreshToken, refreshPayload, err := s.emitirToken(usuario, s.config.RefreshTokenDuration)
 	if err != nil {
 		return nil, err
 	}
 
-	sessao, err := s.store.CreateSessao(ctx, db.CreateSessaoParams{
+	sessao := Sessao{
 		ID:           refreshPayload.ID,
 		UsuarioID:    usuario.ID,
 		RefreshToken: refreshToken,
 		UserAgent:    userAgent,
-		ClientIp:     clientIp,
-		IsBlocked:    false,
-		ExpiresAt:    refreshPayload.ExpiredAt,
-	})
-	if err != nil {
+		IPCliente:    clientIp,
+		ExpiraEm:     refreshPayload.ExpiredAt,
+	}
+	if err := s.sessoes.Criar(ctx, sessao); err != nil {
 		return nil, err
 	}
 
@@ -138,8 +96,31 @@ func (s *usuarioService) Login(ctx context.Context, req dto.LoginRequest, userAg
 		AccessTokenExpiresAt:  accessPayload.ExpiredAt,
 		RefreshToken:          refreshToken,
 		RefreshTokenExpiresAt: refreshPayload.ExpiredAt,
-		Usuario:               dto.NewUsuarioResponse(readmodel.DeUsuario(usuario)),
+		Usuario:               dto.NewUsuarioResponse(usuario),
 	}, nil
+}
+
+// autenticar confere e-mail e senha. E-mail inexistente e senha errada dão o
+// mesmo erro, para não revelar quais e-mails estão cadastrados.
+func (s *usuarioService) autenticar(ctx context.Context, req dto.LoginRequest) (readmodel.Usuario, error) {
+	credenciais, err := s.usuarios.CredenciaisPorEmail(ctx, req.Email)
+	if err != nil {
+		if errors.Is(err, ErrUsuarioNaoEncontrado) {
+			return readmodel.Usuario{}, ErrCredenciaisInvalidas
+		}
+		return readmodel.Usuario{}, err
+	}
+	if err := util.CheckPassword(req.Senha, credenciais.HashSenha); err != nil {
+		return readmodel.Usuario{}, ErrCredenciaisInvalidas
+	}
+	if !credenciais.Usuario.Ativo {
+		return readmodel.Usuario{}, ErrUsuarioInativo
+	}
+	return credenciais.Usuario, nil
+}
+
+func (s *usuarioService) emitirToken(usuario readmodel.Usuario, validade time.Duration) (string, *token.Payload, error) {
+	return s.tokenMaker.CreateToken(usuario.Email, usuario.ID, usuario.UUID, usuario.Papel, validade)
 }
 
 func (s *usuarioService) RenewAccessToken(ctx context.Context, req dto.RenewAccessTokenRequest) (*dto.RenewAccessTokenResponse, error) {
@@ -148,15 +129,11 @@ func (s *usuarioService) RenewAccessToken(ctx context.Context, req dto.RenewAcce
 		return nil, ErrSessaoInvalida
 	}
 
-	sessao, err := s.store.GetSessao(ctx, refreshPayload.ID)
+	sessao, err := s.sessoes.PorID(ctx, refreshPayload.ID)
 	if err != nil {
-		return nil, notFound(err, ErrSessaoInvalida)
+		return nil, err
 	}
-
-	if sessao.IsBlocked ||
-		sessao.UsuarioID != refreshPayload.UserID ||
-		sessao.RefreshToken != req.RefreshToken ||
-		time.Now().After(sessao.ExpiresAt) {
+	if !sessao.Vale(refreshPayload.UserID, req.RefreshToken, time.Now()) {
 		return nil, ErrSessaoInvalida
 	}
 
@@ -177,18 +154,14 @@ func (s *usuarioService) RenewAccessToken(ctx context.Context, req dto.RenewAcce
 	}, nil
 }
 
+// Logout bloqueia a sessão. Só o dono pode encerrá-la.
 func (s *usuarioService) Logout(ctx context.Context, sessionID uuid.UUID, usuarioID int64) error {
-	sessao, err := s.store.GetSessao(ctx, sessionID)
+	sessao, err := s.sessoes.PorID(ctx, sessionID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrSessaoInvalida
-		}
 		return err
 	}
-
 	if sessao.UsuarioID != usuarioID {
 		return ErrSessaoInvalida
 	}
-
-	return s.store.BlockSessao(ctx, sessionID)
+	return s.sessoes.Bloquear(ctx, sessionID)
 }
