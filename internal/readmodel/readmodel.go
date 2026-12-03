@@ -142,3 +142,21 @@ func DeOrdemServicoResumo(row db.ListOrdensServicoRow) OrdemServicoResumo {
 		AtualizadaEm:       row.OrdemServico.UpdatedAt,
 	}
 }
+
+// TempoMedioExecucao resume, em segundos, o tempo entre o início da execução
+// e a finalização das OS do período.
+type TempoMedioExecucao struct {
+	TotalOrdens    int64
+	MediaSegundos  int64
+	MinimoSegundos int64
+	MaximoSegundos int64
+}
+
+// TempoMedioServico é a linha do mesmo relatório para um serviço do catálogo.
+type TempoMedioServico struct {
+	ServicoUUID          uuid.UUID
+	ServicoNome          string
+	TempoEstimadoMinutos int32
+	TotalOrdens          int64
+	MediaSegundos        int64
+}

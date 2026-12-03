@@ -7,14 +7,13 @@ import (
 	"testing"
 	"time"
 
-	mockdb "github.com/Teixeiraass/backend_techchallenger/db/mock"
-	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/cliente"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/estoque"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/ordemservico"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/veiculo"
 	"github.com/Teixeiraass/backend_techchallenger/internal/dto"
 	"github.com/Teixeiraass/backend_techchallenger/internal/readmodel"
+	mockrepo "github.com/Teixeiraass/backend_techchallenger/internal/repository/mock"
 	"github.com/Teixeiraass/backend_techchallenger/internal/service"
 	"github.com/Teixeiraass/backend_techchallenger/util"
 	"github.com/golang/mock/gomock"
@@ -1084,28 +1083,35 @@ func TestBuscarOrdemServicoErros(t *testing.T) {
 	}
 }
 
-// As listagens e o tempo médio leem o read model (SQL direto pelo Store).
-func novaAppComStore(t *testing.T) (*fxApp, *mockdb.MockStore) {
+// A listagem e o tempo médio leem pela porta de consulta; o filtro por
+// cliente passa pelo repositório de clientes.
+type fxConsultasOS struct {
+	*fxApp
+	consultas *mockrepo.MockConsultaOrdensServico
+	clientes  *mockrepo.MockClienteRepositorio
+}
+
+func novaAppComConsultas(t *testing.T) fxConsultasOS {
 	a := novaApp(t)
-	store := mockdb.NewMockStore(gomock.NewController(t))
-	a.svc = service.NewOrdemServicoService(a.uow, store, a.eventos)
-	return a, store
+	ctrl := gomock.NewController(t)
+	f := fxConsultasOS{fxApp: a, consultas: mockrepo.NewMockConsultaOrdensServico(ctrl), clientes: mockrepo.NewMockClienteRepositorio(ctrl)}
+	a.svc = service.NewOrdemServicoService(a.uow, f.consultas, f.clientes, a.eventos)
+	return f
 }
 
 func TestListarOrdensServico(t *testing.T) {
-	a, store := novaAppComStore(t)
-	cliente := db.Cliente{ID: a.cliente.ID, Uuid: a.cliente.UUID, Nome: a.cliente.Nome}
-	row := db.ListOrdensServicoRow{
-		OrdemServico: db.OrdemServico{ID: 1, Uuid: uuid.New(), Status: "RECEBIDA", OrcamentoStatus: "NAO_ENVIADO"},
-		ClienteUuid:  a.cliente.UUID,
-		ClienteNome:  a.cliente.Nome,
-		VeiculoUuid:  a.veiculo.UUID,
-		VeiculoPlaca: a.veiculo.Placa,
+	ctx := context.Background()
+	a := novaAppComConsultas(t)
+	resumo := readmodel.OrdemServicoResumo{
+		UUID: uuid.New(), Status: "RECEBIDA", OrcamentoStatus: "NAO_ENVIADO",
+		ClienteUUID: a.cliente.UUID, ClienteNome: a.cliente.Nome,
+		VeiculoUUID: a.veiculo.UUID, VeiculoPlaca: a.veiculo.Placa,
 	}
 
 	t.Run("SemFiltroDeCliente", func(t *testing.T) {
-		store.EXPECT().ListOrdensServico(gomock.Any(), db.ListOrdensServicoParams{Status: "RECEBIDA", Limite: 10, Deslocamento: 10}).Return([]db.ListOrdensServicoRow{row}, nil)
-		rsp, err := a.svc.ListarOrdensServico(context.Background(), dto.ListOrdensServicoQuery{
+		a.consultas.EXPECT().Listar(ctx, service.FiltroOrdensServico{Status: "RECEBIDA", Pagina: service.Pagina{Limite: 10, Deslocamento: 10}}).
+			Return([]readmodel.OrdemServicoResumo{resumo}, nil)
+		rsp, err := a.svc.ListarOrdensServico(ctx, dto.ListOrdensServicoQuery{
 			PaginacaoQuery: dto.PaginacaoQuery{Pagina: 2, Tamanho: 10},
 			Status:         "RECEBIDA",
 		})
@@ -1115,50 +1121,51 @@ func TestListarOrdensServico(t *testing.T) {
 		require.Equal(t, a.veiculo.Placa, rsp[0].VeiculoPlaca)
 	})
 	t.Run("ComCliente", func(t *testing.T) {
-		store.EXPECT().GetCliente(gomock.Any(), a.cliente.UUID).Return(cliente, nil)
-		store.EXPECT().ListOrdensServico(gomock.Any(), gomock.Any()).
-			DoAndReturn(func(_ context.Context, arg db.ListOrdensServicoParams) ([]db.ListOrdensServicoRow, error) {
-				require.True(t, arg.ClienteID.Valid)
-				require.Equal(t, a.cliente.ID, arg.ClienteID.Int64)
-				return []db.ListOrdensServicoRow{}, nil
+		a.clientes.EXPECT().PorUUID(ctx, a.cliente.UUID).Return(a.cliente, nil)
+		a.consultas.EXPECT().Listar(ctx, gomock.Any()).
+			DoAndReturn(func(_ context.Context, filtro service.FiltroOrdensServico) ([]readmodel.OrdemServicoResumo, error) {
+				require.NotNil(t, filtro.ClienteID)
+				require.Equal(t, a.cliente.ID, *filtro.ClienteID)
+				return []readmodel.OrdemServicoResumo{}, nil
 			})
-		rsp, err := a.svc.ListarOrdensServico(context.Background(), dto.ListOrdensServicoQuery{ClienteUuid: a.cliente.UUID.String()})
+		rsp, err := a.svc.ListarOrdensServico(ctx, dto.ListOrdensServicoQuery{ClienteUuid: a.cliente.UUID.String()})
 		require.NoError(t, err)
 		require.Empty(t, rsp)
 	})
 	t.Run("ClienteUUIDInvalido", func(t *testing.T) {
-		_, err := a.svc.ListarOrdensServico(context.Background(), dto.ListOrdensServicoQuery{ClienteUuid: "abc"})
+		_, err := a.svc.ListarOrdensServico(ctx, dto.ListOrdensServicoQuery{ClienteUuid: "abc"})
 		require.ErrorIs(t, err, service.ErrClienteNaoEncontrado)
 	})
 	t.Run("ClienteNaoEncontrado", func(t *testing.T) {
-		store.EXPECT().GetCliente(gomock.Any(), gomock.Any()).Return(db.Cliente{}, sql.ErrNoRows)
-		_, err := a.svc.ListarOrdensServico(context.Background(), dto.ListOrdensServicoQuery{ClienteUuid: uuid.NewString()})
+		a.clientes.EXPECT().PorUUID(ctx, gomock.Any()).Return(readmodel.Cliente{}, service.ErrClienteNaoEncontrado)
+		_, err := a.svc.ListarOrdensServico(ctx, dto.ListOrdensServicoQuery{ClienteUuid: uuid.NewString()})
 		require.ErrorIs(t, err, service.ErrClienteNaoEncontrado)
 	})
-	t.Run("ErroNoBanco", func(t *testing.T) {
-		store.EXPECT().ListOrdensServico(gomock.Any(), gomock.Any()).Return(nil, sql.ErrConnDone)
-		_, err := a.svc.ListarOrdensServico(context.Background(), dto.ListOrdensServicoQuery{})
-		require.ErrorIs(t, err, sql.ErrConnDone)
+	t.Run("ErroNaConsulta", func(t *testing.T) {
+		a.consultas.EXPECT().Listar(ctx, gomock.Any()).Return(nil, errPorta)
+		_, err := a.svc.ListarOrdensServico(ctx, dto.ListOrdensServicoQuery{})
+		require.ErrorIs(t, err, errPorta)
 	})
 }
 
 func TestTempoMedioExecucao(t *testing.T) {
-	a, store := novaAppComStore(t)
+	ctx := context.Background()
+	a := novaAppComConsultas(t)
 	servicoUUID := uuid.New()
 	inicio := time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local)
+	// data_fim=2026-01-31 é inclusiva: o período fecha no começo de 01/02.
 	fimExclusivo := time.Date(2026, 2, 1, 0, 0, 0, 0, time.Local)
+	periodo := service.Periodo{Inicio: &inicio, Fim: &fimExclusivo}
 
-	store.EXPECT().GetTempoMedioExecucao(gomock.Any(), db.GetTempoMedioExecucaoParams{
-		DataInicio: sql.NullTime{Time: inicio, Valid: true},
-		DataFim:    sql.NullTime{Time: fimExclusivo, Valid: true},
-	}).Return(db.GetTempoMedioExecucaoRow{TotalOrdens: 2, MediaSegundos: 5400, MinimoSegundos: 1800, MaximoSegundos: 9000}, nil)
-	store.EXPECT().ListTempoMedioExecucaoPorServico(gomock.Any(), gomock.Any()).
-		Return([]db.ListTempoMedioExecucaoPorServicoRow{
-			{ServicoUuid: servicoUUID, ServicoNome: "Troca de óleo", TotalOrdens: 1, MediaSegundos: 600},
-			{ServicoUuid: uuid.New(), ServicoNome: "Rápido", TotalOrdens: 1, MediaSegundos: 45},
+	a.consultas.EXPECT().TempoMedio(ctx, periodo).
+		Return(readmodel.TempoMedioExecucao{TotalOrdens: 2, MediaSegundos: 5400, MinimoSegundos: 1800, MaximoSegundos: 9000}, nil)
+	a.consultas.EXPECT().TempoMedioPorServico(ctx, periodo).
+		Return([]readmodel.TempoMedioServico{
+			{ServicoUUID: servicoUUID, ServicoNome: "Troca de óleo", TotalOrdens: 1, MediaSegundos: 600},
+			{ServicoUUID: uuid.New(), ServicoNome: "Rápido", TotalOrdens: 1, MediaSegundos: 45},
 		}, nil)
 
-	rsp, err := a.svc.TempoMedioExecucao(context.Background(), dto.TempoMedioQuery{DataInicio: "2026-01-01", DataFim: "2026-01-31"})
+	rsp, err := a.svc.TempoMedioExecucao(ctx, dto.TempoMedioQuery{DataInicio: "2026-01-01", DataFim: "2026-01-31"})
 	require.NoError(t, err)
 	require.Equal(t, int64(2), rsp.TotalOrdens)
 	require.Equal(t, int64(5400), rsp.MediaSegundos)
@@ -1172,11 +1179,12 @@ func TestTempoMedioExecucao(t *testing.T) {
 }
 
 func TestTempoMedioExecucaoSemFiltro(t *testing.T) {
-	a, store := novaAppComStore(t)
-	store.EXPECT().GetTempoMedioExecucao(gomock.Any(), db.GetTempoMedioExecucaoParams{}).Return(db.GetTempoMedioExecucaoRow{}, nil)
-	store.EXPECT().ListTempoMedioExecucaoPorServico(gomock.Any(), db.ListTempoMedioExecucaoPorServicoParams{}).Return([]db.ListTempoMedioExecucaoPorServicoRow{}, nil)
+	ctx := context.Background()
+	a := novaAppComConsultas(t)
+	a.consultas.EXPECT().TempoMedio(ctx, service.Periodo{}).Return(readmodel.TempoMedioExecucao{}, nil)
+	a.consultas.EXPECT().TempoMedioPorServico(ctx, service.Periodo{}).Return([]readmodel.TempoMedioServico{}, nil)
 
-	rsp, err := a.svc.TempoMedioExecucao(context.Background(), dto.TempoMedioQuery{})
+	rsp, err := a.svc.TempoMedioExecucao(ctx, dto.TempoMedioQuery{})
 	require.NoError(t, err)
 	require.Equal(t, int64(0), rsp.TotalOrdens)
 	require.Equal(t, "0s", rsp.MediaFormatada)
@@ -1184,21 +1192,28 @@ func TestTempoMedioExecucaoSemFiltro(t *testing.T) {
 }
 
 func TestTempoMedioExecucaoErros(t *testing.T) {
-	a, store := novaAppComStore(t)
+	ctx := context.Background()
+	a := novaAppComConsultas(t)
 
-	_, err := a.svc.TempoMedioExecucao(context.Background(), dto.TempoMedioQuery{DataInicio: "01/01/2026"})
+	_, err := a.svc.TempoMedioExecucao(ctx, dto.TempoMedioQuery{DataInicio: "01/01/2026"})
 	require.ErrorIs(t, err, service.ErrDataInvalida)
-	_, err = a.svc.TempoMedioExecucao(context.Background(), dto.TempoMedioQuery{DataFim: "x"})
+	_, err = a.svc.TempoMedioExecucao(ctx, dto.TempoMedioQuery{DataFim: "x"})
 	require.ErrorIs(t, err, service.ErrDataInvalida)
-	_, err = a.svc.TempoMedioExecucao(context.Background(), dto.TempoMedioQuery{DataInicio: "2026-02-01", DataFim: "2026-01-01"})
+	_, err = a.svc.TempoMedioExecucao(ctx, dto.TempoMedioQuery{DataInicio: "2026-02-01", DataFim: "2026-01-01"})
 	require.ErrorIs(t, err, service.ErrIntervaloDatasInvalido)
 
-	store.EXPECT().GetTempoMedioExecucao(gomock.Any(), gomock.Any()).Return(db.GetTempoMedioExecucaoRow{}, sql.ErrConnDone)
-	_, err = a.svc.TempoMedioExecucao(context.Background(), dto.TempoMedioQuery{})
-	require.ErrorIs(t, err, sql.ErrConnDone)
+	// Um único dia é um período válido: início e fim iguais.
+	a.consultas.EXPECT().TempoMedio(ctx, gomock.Any()).Return(readmodel.TempoMedioExecucao{}, nil)
+	a.consultas.EXPECT().TempoMedioPorServico(ctx, gomock.Any()).Return(nil, nil)
+	_, err = a.svc.TempoMedioExecucao(ctx, dto.TempoMedioQuery{DataInicio: "2026-01-01", DataFim: "2026-01-01"})
+	require.NoError(t, err)
 
-	store.EXPECT().GetTempoMedioExecucao(gomock.Any(), gomock.Any()).Return(db.GetTempoMedioExecucaoRow{}, nil)
-	store.EXPECT().ListTempoMedioExecucaoPorServico(gomock.Any(), gomock.Any()).Return(nil, sql.ErrConnDone)
-	_, err = a.svc.TempoMedioExecucao(context.Background(), dto.TempoMedioQuery{})
-	require.ErrorIs(t, err, sql.ErrConnDone)
+	a.consultas.EXPECT().TempoMedio(ctx, gomock.Any()).Return(readmodel.TempoMedioExecucao{}, errPorta)
+	_, err = a.svc.TempoMedioExecucao(ctx, dto.TempoMedioQuery{})
+	require.ErrorIs(t, err, errPorta)
+
+	a.consultas.EXPECT().TempoMedio(ctx, gomock.Any()).Return(readmodel.TempoMedioExecucao{}, nil)
+	a.consultas.EXPECT().TempoMedioPorServico(ctx, gomock.Any()).Return(nil, errPorta)
+	_, err = a.svc.TempoMedioExecucao(ctx, dto.TempoMedioQuery{})
+	require.ErrorIs(t, err, errPorta)
 }

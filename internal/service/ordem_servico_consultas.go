@@ -2,19 +2,16 @@ package service
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
-	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/ordemservico"
 	"github.com/Teixeiraass/backend_techchallenger/internal/dto"
-	"github.com/Teixeiraass/backend_techchallenger/internal/readmodel"
 	"github.com/google/uuid"
 )
 
 // Consultas da OS: detalhe e acompanhamento público pelo repositório;
-// listagem e tempo médio pelo read model (SQL direto). Não alteram estado e
-// não abrem transação.
+// listagem e tempo médio pela porta ConsultaOrdensServico. Não alteram
+// estado e não abrem transação.
 
 func (s *ordemServicoService) BuscarOrdemServico(ctx context.Context, osUUID uuid.UUID) (*dto.OrdemServicoResponse, error) {
 	os, err := s.uow.Leitura().OrdemServico().Carregar(ctx, osUUID)
@@ -40,32 +37,23 @@ func (s *ordemServicoService) ConsultarAndamento(ctx context.Context, osUUID uui
 }
 
 func (s *ordemServicoService) ListarOrdensServico(ctx context.Context, query dto.ListOrdensServicoQuery) ([]dto.OrdemServicoResumoResponse, error) {
-	var clienteID sql.NullInt64
+	filtro := FiltroOrdensServico{Status: query.Status, Pagina: paginaDe(query.PaginacaoQuery)}
 	if query.ClienteUuid != "" {
-		clienteUUID, err := uuid.Parse(query.ClienteUuid)
+		dono, err := buscarClientePorTexto(ctx, s.clientes, query.ClienteUuid)
 		if err != nil {
-			return nil, ErrClienteNaoEncontrado
+			return nil, err
 		}
-		dono, err := s.store.GetCliente(ctx, clienteUUID)
-		if err != nil {
-			return nil, notFound(err, ErrClienteNaoEncontrado)
-		}
-		clienteID = sql.NullInt64{Int64: dono.ID, Valid: true}
+		filtro.ClienteID = &dono.ID
 	}
 
-	rows, err := s.store.ListOrdensServico(ctx, db.ListOrdensServicoParams{
-		Status:       query.Status,
-		ClienteID:    clienteID,
-		Limite:       query.Limite(),
-		Deslocamento: query.Deslocamento(),
-	})
+	resumos, err := s.consultas.Listar(ctx, filtro)
 	if err != nil {
 		return nil, err
 	}
 
-	response := make([]dto.OrdemServicoResumoResponse, 0, len(rows))
-	for _, row := range rows {
-		response = append(response, dto.NewOrdemServicoResumoResponse(readmodel.DeOrdemServicoResumo(row)))
+	response := make([]dto.OrdemServicoResumoResponse, 0, len(resumos))
+	for _, resumo := range resumos {
+		response = append(response, dto.NewOrdemServicoResumoResponse(resumo))
 	}
 	return response, nil
 }
@@ -73,54 +61,62 @@ func (s *ordemServicoService) ListarOrdensServico(ctx context.Context, query dto
 // TempoMedioExecucao calcula a média entre o início da execução e a
 // finalização das OS finalizadas, no geral e por serviço.
 func (s *ordemServicoService) TempoMedioExecucao(ctx context.Context, query dto.TempoMedioQuery) (*dto.TempoMedioExecucaoResponse, error) {
-	dataInicio, err := parseData(query.DataInicio)
-	if err != nil {
-		return nil, err
-	}
-	dataFim, err := parseData(query.DataFim)
-	if err != nil {
-		return nil, err
-	}
-	if dataFim.Valid {
-		// data_fim é inclusiva: soma um dia para usar "<" na consulta.
-		dataFim.Time = dataFim.Time.AddDate(0, 0, 1)
-	}
-	if dataInicio.Valid && dataFim.Valid && !dataInicio.Time.Before(dataFim.Time) {
-		return nil, ErrIntervaloDatasInvalido
-	}
-
-	geral, err := s.store.GetTempoMedioExecucao(ctx, db.GetTempoMedioExecucaoParams{DataInicio: dataInicio, DataFim: dataFim})
+	periodo, err := periodoDe(query)
 	if err != nil {
 		return nil, err
 	}
 
-	porServico, err := s.store.ListTempoMedioExecucaoPorServico(ctx, db.ListTempoMedioExecucaoPorServicoParams{DataInicio: dataInicio, DataFim: dataFim})
+	geral, err := s.consultas.TempoMedio(ctx, periodo)
+	if err != nil {
+		return nil, err
+	}
+	porServico, err := s.consultas.TempoMedioPorServico(ctx, periodo)
 	if err != nil {
 		return nil, err
 	}
 
 	servicos := make([]dto.TempoMedioServicoResponse, 0, len(porServico))
-	for _, row := range porServico {
-		media := int64(row.MediaSegundos)
+	for _, linha := range porServico {
 		servicos = append(servicos, dto.TempoMedioServicoResponse{
-			ServicoUuid:          row.ServicoUuid,
-			ServicoNome:          row.ServicoNome,
-			TempoEstimadoMinutos: row.TempoEstimadoMinutos,
-			TotalOrdens:          row.TotalOrdens,
-			MediaSegundos:        media,
-			MediaFormatada:       formatarDuracao(media),
+			ServicoUuid:          linha.ServicoUUID,
+			ServicoNome:          linha.ServicoNome,
+			TempoEstimadoMinutos: linha.TempoEstimadoMinutos,
+			TotalOrdens:          linha.TotalOrdens,
+			MediaSegundos:        linha.MediaSegundos,
+			MediaFormatada:       formatarDuracao(linha.MediaSegundos),
 		})
 	}
 
-	media := int64(geral.MediaSegundos)
 	return &dto.TempoMedioExecucaoResponse{
 		TotalOrdens:    geral.TotalOrdens,
-		MediaSegundos:  media,
-		MediaFormatada: formatarDuracao(media),
-		MinimoSegundos: int64(geral.MinimoSegundos),
-		MaximoSegundos: int64(geral.MaximoSegundos),
+		MediaSegundos:  geral.MediaSegundos,
+		MediaFormatada: formatarDuracao(geral.MediaSegundos),
+		MinimoSegundos: geral.MinimoSegundos,
+		MaximoSegundos: geral.MaximoSegundos,
 		PorServico:     servicos,
 	}, nil
+}
+
+// periodoDe monta o período do relatório a partir das datas do filtro.
+// data_fim é inclusiva para quem consulta: o período vai até o começo do dia
+// seguinte.
+func periodoDe(query dto.TempoMedioQuery) (Periodo, error) {
+	inicio, err := parseData(query.DataInicio)
+	if err != nil {
+		return Periodo{}, err
+	}
+	fim, err := parseData(query.DataFim)
+	if err != nil {
+		return Periodo{}, err
+	}
+	if fim != nil {
+		diaSeguinte := fim.AddDate(0, 0, 1)
+		fim = &diaSeguinte
+	}
+	if inicio != nil && fim != nil && !inicio.Before(*fim) {
+		return Periodo{}, ErrIntervaloDatasInvalido
+	}
+	return Periodo{Inicio: inicio, Fim: fim}, nil
 }
 
 // montarResposta junta o agregado com as leituras de cliente, veículo e
@@ -148,13 +144,13 @@ func (s *ordemServicoService) montarResposta(ctx context.Context, os *ordemservi
 // servidor (time.Local). O docker-compose.yaml e o Dockerfile fixam
 // TZ=America/Sao_Paulo; sem TZ o container usaria UTC e um filtro
 // data_fim=2026-11-03 terminaria às 21h de Brasília.
-func parseData(valor string) (sql.NullTime, error) {
+func parseData(valor string) (*time.Time, error) {
 	if valor == "" {
-		return sql.NullTime{}, nil
+		return nil, nil
 	}
 	data, err := time.ParseInLocation("2006-01-02", valor, time.Local)
 	if err != nil {
-		return sql.NullTime{}, ErrDataInvalida
+		return nil, ErrDataInvalida
 	}
-	return sql.NullTime{Time: data, Valid: true}, nil
+	return &data, nil
 }

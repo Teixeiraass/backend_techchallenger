@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/cliente"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/estoque"
@@ -21,7 +20,7 @@ import (
 // aplica as invariantes (internal/domain/ordemservico), salva e, depois do
 // commit, publica os eventos registrados pela raiz (as políticas de
 // notificação e reposição são handlers; ver politicas.go). As consultas
-// (ordem_servico_consultas.go) leem pelo repositório e pelo read model.
+// (ordem_servico_consultas.go) leem pelo repositório e pela porta de consulta.
 type OrdemServicoService interface {
 	AbrirOrdemServico(ctx context.Context, req dto.AbrirOrdemServicoRequest, usuarioID int64) (*dto.OrdemServicoResponse, error)
 	BuscarOrdemServico(ctx context.Context, osUUID uuid.UUID) (*dto.OrdemServicoResponse, error)
@@ -46,14 +45,16 @@ type OrdemServicoService interface {
 
 type ordemServicoService struct {
 	uow UnidadeDeTrabalho
-	// store é o read model das listagens e do tempo médio (SQL direto).
-	store   db.Store
-	eventos Publicador
-	now     func() time.Time
+	// consultas atende a listagem e o relatório de tempo médio.
+	consultas ConsultaOrdensServico
+	// clientes resolve o filtro por cliente da listagem.
+	clientes ClienteRepositorio
+	eventos  Publicador
+	now      func() time.Time
 }
 
-func NewOrdemServicoService(uow UnidadeDeTrabalho, store db.Store, eventos Publicador) OrdemServicoService {
-	return &ordemServicoService{uow: uow, store: store, eventos: eventos, now: time.Now}
+func NewOrdemServicoService(uow UnidadeDeTrabalho, consultas ConsultaOrdensServico, clientes ClienteRepositorio, eventos Publicador) OrdemServicoService {
+	return &ordemServicoService{uow: uow, consultas: consultas, clientes: clientes, eventos: eventos, now: time.Now}
 }
 
 // Erros do agregado reexportados por compatibilidade com quem importa o serviço.

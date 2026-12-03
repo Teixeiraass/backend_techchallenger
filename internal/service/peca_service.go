@@ -3,15 +3,15 @@ package service
 import (
 	"context"
 
-	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/estoque"
 	"github.com/Teixeiraass/backend_techchallenger/internal/dto"
+	"github.com/Teixeiraass/backend_techchallenger/internal/readmodel"
 	"github.com/google/uuid"
 )
 
 // PecaService gerencia peças e insumos e o controle de estoque. Os comandos
 // passam pelo agregado estoque.Peca e pelo repositório de estoque; as
-// listagens leem o read model.
+// listagens leem pela porta ConsultaEstoque.
 type PecaService interface {
 	CriarPeca(ctx context.Context, req dto.CriarPecaRequest, usuarioID int64) (*estoque.Peca, error)
 	BuscarPeca(ctx context.Context, pecaUUID uuid.UUID) (*estoque.Peca, error)
@@ -21,17 +21,17 @@ type PecaService interface {
 	InativarPeca(ctx context.Context, pecaUUID uuid.UUID) (*estoque.Peca, error)
 	ReporEstoque(ctx context.Context, pecaUUID uuid.UUID, req dto.ReporEstoqueRequest, usuarioID int64) (*estoque.Peca, error)
 	AjustarEstoque(ctx context.Context, pecaUUID uuid.UUID, req dto.AjustarEstoqueRequest, usuarioID int64) (*estoque.Peca, error)
-	ListarMovimentos(ctx context.Context, pecaUUID uuid.UUID, paginacao dto.PaginacaoQuery) ([]db.MovimentoEstoque, error)
+	ListarMovimentos(ctx context.Context, pecaUUID uuid.UUID, paginacao dto.PaginacaoQuery) ([]readmodel.MovimentoEstoque, error)
 }
 
 type pecaService struct {
-	uow     UnidadeDeTrabalho
-	store   db.Store
-	eventos Publicador
+	uow       UnidadeDeTrabalho
+	consultas ConsultaEstoque
+	eventos   Publicador
 }
 
-func NewPecaService(uow UnidadeDeTrabalho, store db.Store, eventos Publicador) PecaService {
-	return &pecaService{uow: uow, store: store, eventos: eventos}
+func NewPecaService(uow UnidadeDeTrabalho, consultas ConsultaEstoque, eventos Publicador) PecaService {
+	return &pecaService{uow: uow, consultas: consultas, eventos: eventos}
 }
 
 func cadastroDe(codigo, nome, descricao, tipo, unidade string, preco int64, minimo int32) estoque.Cadastro {
@@ -66,38 +66,16 @@ func (s *pecaService) BuscarPeca(ctx context.Context, pecaUUID uuid.UUID) (*esto
 }
 
 func (s *pecaService) ListarPecas(ctx context.Context, query dto.ListPecasQuery) ([]estoque.Peca, error) {
-	rows, err := s.store.ListPecas(ctx, db.ListPecasParams{
+	return s.consultas.Listar(ctx, FiltroPecas{
 		ApenasAtivas: query.ApenasAtivas,
 		Tipo:         query.Tipo,
 		Busca:        query.Busca,
-		Limite:       query.Limite(),
-		Deslocamento: query.Deslocamento(),
+		Pagina:       paginaDe(query.PaginacaoQuery),
 	})
-	if err != nil {
-		return nil, err
-	}
-	return pecasDe(rows), nil
 }
 
 func (s *pecaService) ListarEstoqueBaixo(ctx context.Context) ([]estoque.Peca, error) {
-	rows, err := s.store.ListPecasEstoqueBaixo(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return pecasDe(rows), nil
-}
-
-func pecasDe(rows []db.Peca) []estoque.Peca {
-	pecas := make([]estoque.Peca, 0, len(rows))
-	for _, row := range rows {
-		pecas = append(pecas, estoque.Peca{
-			ID: row.ID, UUID: row.Uuid, Codigo: row.Codigo, Nome: row.Nome, Descricao: row.Descricao,
-			Tipo: estoque.Tipo(row.Tipo), Unidade: row.Unidade, PrecoCentavos: row.PrecoCentavos,
-			Saldo: row.QuantidadeEstoque, EstoqueMinimo: row.EstoqueMinimo, Ativa: row.Ativo,
-			CriadaEm: row.CreatedAt, AtualizadaEm: row.UpdatedAt,
-		})
-	}
-	return pecas
+	return s.consultas.EstoqueBaixo(ctx)
 }
 
 func (s *pecaService) AtualizarPeca(ctx context.Context, pecaUUID uuid.UUID, req dto.AtualizarPecaRequest) (*estoque.Peca, error) {
@@ -182,15 +160,10 @@ func (s *pecaService) movimentar(ctx context.Context, pecaUUID uuid.UUID, mover 
 	return peca, nil
 }
 
-func (s *pecaService) ListarMovimentos(ctx context.Context, pecaUUID uuid.UUID, paginacao dto.PaginacaoQuery) ([]db.MovimentoEstoque, error) {
+func (s *pecaService) ListarMovimentos(ctx context.Context, pecaUUID uuid.UUID, paginacao dto.PaginacaoQuery) ([]readmodel.MovimentoEstoque, error) {
 	peca, err := s.uow.Leitura().Pecas().Carregar(ctx, pecaUUID)
 	if err != nil {
 		return nil, err
 	}
-
-	return s.store.ListMovimentosEstoqueByPeca(ctx, db.ListMovimentosEstoqueByPecaParams{
-		PecaID: peca.ID,
-		Limit:  paginacao.Limite(),
-		Offset: paginacao.Deslocamento(),
-	})
+	return s.consultas.Movimentos(ctx, peca.ID, paginaDe(paginacao))
 }

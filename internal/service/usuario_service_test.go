@@ -27,7 +27,11 @@ type fxIdentidade struct {
 
 func novaFxIdentidade(t *testing.T, maker token.Maker) fxIdentidade {
 	ctrl := gomock.NewController(t)
-	config := crudConfig()
+	config := util.Config{
+		TokenSymmetricKey:    util.RandomString(32),
+		AccessTokenDuration:  time.Minute,
+		RefreshTokenDuration: time.Hour,
+	}
 	if maker == nil {
 		var err error
 		maker, err = token.NewPasetoMaker(config.TokenSymmetricKey)

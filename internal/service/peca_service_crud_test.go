@@ -5,10 +5,10 @@ import (
 	"database/sql"
 	"testing"
 
-	mockdb "github.com/Teixeiraass/backend_techchallenger/db/mock"
-	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/estoque"
 	"github.com/Teixeiraass/backend_techchallenger/internal/dto"
+	"github.com/Teixeiraass/backend_techchallenger/internal/readmodel"
+	mockrepo "github.com/Teixeiraass/backend_techchallenger/internal/repository/mock"
 	"github.com/Teixeiraass/backend_techchallenger/internal/service"
 	"github.com/golang/mock/gomock"
 	"github.com/google/uuid"
@@ -17,15 +17,15 @@ import (
 
 // fxEstoque é o serviço de peças ligado aos mocks das portas.
 type fxEstoque struct {
-	app   *fxApp
-	store *mockdb.MockStore
-	svc   service.PecaService
+	app       *fxApp
+	consultas *mockrepo.MockConsultaEstoque
+	svc       service.PecaService
 }
 
 func novoEstoque(t *testing.T) *fxEstoque {
 	app := novaApp(t)
-	store := mockdb.NewMockStore(gomock.NewController(t))
-	return &fxEstoque{app: app, store: store, svc: service.NewPecaService(app.uow, store, app.eventos)}
+	consultas := mockrepo.NewMockConsultaEstoque(gomock.NewController(t))
+	return &fxEstoque{app: app, consultas: consultas, svc: service.NewPecaService(app.uow, consultas, app.eventos)}
 }
 
 func TestCriarPeca(t *testing.T) {
@@ -114,27 +114,28 @@ func TestBuscarEListarPecas(t *testing.T) {
 	})
 	t.Run("Listar", func(t *testing.T) {
 		e := novoEstoque(t)
-		row := db.Peca{ID: 1, Uuid: uuid.New(), Codigo: "A", Tipo: "PECA", QuantidadeEstoque: 1, EstoqueMinimo: 2, Ativo: true}
-		e.store.EXPECT().ListPecas(gomock.Any(), db.ListPecasParams{ApenasAtivas: true, Tipo: "PECA", Busca: "a", Limite: 20}).Return([]db.Peca{row}, nil)
+		baixa := estoque.Peca{ID: 1, UUID: uuid.New(), Codigo: "A", Tipo: estoque.TipoPeca, Saldo: 1, EstoqueMinimo: 2, Ativa: true}
+		e.consultas.EXPECT().Listar(ctx, service.FiltroPecas{ApenasAtivas: true, Tipo: "PECA", Busca: "a", Pagina: service.Pagina{Limite: 20}}).
+			Return([]estoque.Peca{baixa}, nil)
 		pecas, err := e.svc.ListarPecas(ctx, dto.ListPecasQuery{ApenasAtivas: true, Tipo: "PECA", Busca: "a"})
 		require.NoError(t, err)
 		require.Len(t, pecas, 1)
 		require.True(t, pecas[0].EstoqueBaixo())
 
-		e.store.EXPECT().ListPecas(gomock.Any(), gomock.Any()).Return(nil, sql.ErrConnDone)
+		e.consultas.EXPECT().Listar(ctx, gomock.Any()).Return(nil, errPorta)
 		_, err = e.svc.ListarPecas(ctx, dto.ListPecasQuery{})
-		require.ErrorIs(t, err, sql.ErrConnDone)
+		require.ErrorIs(t, err, errPorta)
 	})
 	t.Run("EstoqueBaixo", func(t *testing.T) {
 		e := novoEstoque(t)
-		e.store.EXPECT().ListPecasEstoqueBaixo(gomock.Any()).Return([]db.Peca{{Codigo: "B"}}, nil)
+		e.consultas.EXPECT().EstoqueBaixo(ctx).Return([]estoque.Peca{{Codigo: "B"}}, nil)
 		pecas, err := e.svc.ListarEstoqueBaixo(ctx)
 		require.NoError(t, err)
 		require.Equal(t, "B", pecas[0].Codigo)
 
-		e.store.EXPECT().ListPecasEstoqueBaixo(gomock.Any()).Return(nil, sql.ErrConnDone)
+		e.consultas.EXPECT().EstoqueBaixo(ctx).Return(nil, errPorta)
 		_, err = e.svc.ListarEstoqueBaixo(ctx)
-		require.ErrorIs(t, err, sql.ErrConnDone)
+		require.ErrorIs(t, err, errPorta)
 	})
 }
 
@@ -294,7 +295,7 @@ func TestListarMovimentos(t *testing.T) {
 	t.Run("OK", func(t *testing.T) {
 		e := novoEstoque(t)
 		e.app.pecas.EXPECT().Carregar(gomock.Any(), p.UUID).Return(p, nil)
-		e.store.EXPECT().ListMovimentosEstoqueByPeca(gomock.Any(), db.ListMovimentosEstoqueByPecaParams{PecaID: p.ID, Limit: 20}).Return([]db.MovimentoEstoque{{PecaID: p.ID}}, nil)
+		e.consultas.EXPECT().Movimentos(ctx, p.ID, service.Pagina{Limite: 20}).Return([]readmodel.MovimentoEstoque{{PecaID: p.ID}}, nil)
 		movs, err := e.svc.ListarMovimentos(ctx, p.UUID, dto.PaginacaoQuery{})
 		require.NoError(t, err)
 		require.Len(t, movs, 1)

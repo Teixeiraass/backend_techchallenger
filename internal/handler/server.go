@@ -38,7 +38,7 @@ func NewServer(config util.Config, store db.Store, despachante *eventos.Despacha
 	}
 
 	// Os comandos da OS e do estoque passam pela unidade de trabalho e pelos
-	// repositórios (portas do domínio); as listagens leem o Store direto.
+	// repositórios; as listagens, pelas portas de consulta.
 	uow := repository.NewUnidadeDeTrabalho(store)
 	clientes := repository.NewClienteRepositorio(store)
 
@@ -50,8 +50,8 @@ func NewServer(config util.Config, store db.Store, despachante *eventos.Despacha
 		ClienteService:      service.NewClienteService(clientes),
 		VeiculoService:      service.NewVeiculoService(repository.NewVeiculoRepositorio(store), clientes),
 		ServicoService:      service.NewServicoService(repository.NewServicoRepositorio(store)),
-		PecaService:         service.NewPecaService(uow, store, despachante),
-		OrdemServicoService: service.NewOrdemServicoService(uow, store, despachante),
+		PecaService:         service.NewPecaService(uow, repository.NewConsultaEstoque(store), despachante),
+		OrdemServicoService: service.NewOrdemServicoService(uow, repository.NewConsultaOrdensServico(store), clientes, despachante),
 		uow:                 uow,
 		despachante:         despachante,
 	}

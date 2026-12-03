@@ -201,3 +201,42 @@ func (s Sessao) Vale(usuarioID int64, refreshToken string, agora time.Time) bool
 		s.RefreshToken == refreshToken &&
 		!agora.After(s.ExpiraEm)
 }
+
+// ConsultaEstoque é a porta de leitura das listagens de peças e do extrato
+// de movimentos. Os comandos do estoque passam pelo estoque.Repositorio.
+type ConsultaEstoque interface {
+	Listar(ctx context.Context, filtro FiltroPecas) ([]estoque.Peca, error)
+	// EstoqueBaixo lista as peças ativas com saldo no mínimo ou abaixo dele.
+	EstoqueBaixo(ctx context.Context) ([]estoque.Peca, error)
+	Movimentos(ctx context.Context, pecaID int64, pagina Pagina) ([]readmodel.MovimentoEstoque, error)
+}
+
+type FiltroPecas struct {
+	ApenasAtivas bool
+	Tipo         string
+	Busca        string
+	Pagina
+}
+
+// ConsultaOrdensServico é a porta de leitura da listagem administrativa e do
+// relatório de tempo médio de execução. O detalhe de uma OS passa pelo
+// ordemservico.Repositorio.
+type ConsultaOrdensServico interface {
+	Listar(ctx context.Context, filtro FiltroOrdensServico) ([]readmodel.OrdemServicoResumo, error)
+	TempoMedio(ctx context.Context, periodo Periodo) (readmodel.TempoMedioExecucao, error)
+	TempoMedioPorServico(ctx context.Context, periodo Periodo) ([]readmodel.TempoMedioServico, error)
+}
+
+type FiltroOrdensServico struct {
+	Status string
+	// ClienteID nulo lista as OS de todos os clientes.
+	ClienteID *int64
+	Pagina
+}
+
+// Periodo recorta o relatório: Inicio é inclusivo e Fim é exclusivo. Um
+// limite nulo deixa aquele lado aberto.
+type Periodo struct {
+	Inicio *time.Time
+	Fim    *time.Time
+}

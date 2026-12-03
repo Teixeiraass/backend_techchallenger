@@ -751,3 +751,139 @@ func (mr *MockSessaoRepositorioMockRecorder) PorID(ctx, sessaoID interface{}) *g
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "PorID", reflect.TypeOf((*MockSessaoRepositorio)(nil).PorID), ctx, sessaoID)
 }
+
+// MockConsultaEstoque is a mock of ConsultaEstoque interface.
+type MockConsultaEstoque struct {
+	ctrl     *gomock.Controller
+	recorder *MockConsultaEstoqueMockRecorder
+}
+
+// MockConsultaEstoqueMockRecorder is the mock recorder for MockConsultaEstoque.
+type MockConsultaEstoqueMockRecorder struct {
+	mock *MockConsultaEstoque
+}
+
+// NewMockConsultaEstoque creates a new mock instance.
+func NewMockConsultaEstoque(ctrl *gomock.Controller) *MockConsultaEstoque {
+	mock := &MockConsultaEstoque{ctrl: ctrl}
+	mock.recorder = &MockConsultaEstoqueMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockConsultaEstoque) EXPECT() *MockConsultaEstoqueMockRecorder {
+	return m.recorder
+}
+
+// EstoqueBaixo mocks base method.
+func (m *MockConsultaEstoque) EstoqueBaixo(ctx context.Context) ([]estoque.Peca, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "EstoqueBaixo", ctx)
+	ret0, _ := ret[0].([]estoque.Peca)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// EstoqueBaixo indicates an expected call of EstoqueBaixo.
+func (mr *MockConsultaEstoqueMockRecorder) EstoqueBaixo(ctx interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "EstoqueBaixo", reflect.TypeOf((*MockConsultaEstoque)(nil).EstoqueBaixo), ctx)
+}
+
+// Listar mocks base method.
+func (m *MockConsultaEstoque) Listar(ctx context.Context, filtro service.FiltroPecas) ([]estoque.Peca, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Listar", ctx, filtro)
+	ret0, _ := ret[0].([]estoque.Peca)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Listar indicates an expected call of Listar.
+func (mr *MockConsultaEstoqueMockRecorder) Listar(ctx, filtro interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Listar", reflect.TypeOf((*MockConsultaEstoque)(nil).Listar), ctx, filtro)
+}
+
+// Movimentos mocks base method.
+func (m *MockConsultaEstoque) Movimentos(ctx context.Context, pecaID int64, pagina service.Pagina) ([]readmodel.MovimentoEstoque, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Movimentos", ctx, pecaID, pagina)
+	ret0, _ := ret[0].([]readmodel.MovimentoEstoque)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Movimentos indicates an expected call of Movimentos.
+func (mr *MockConsultaEstoqueMockRecorder) Movimentos(ctx, pecaID, pagina interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Movimentos", reflect.TypeOf((*MockConsultaEstoque)(nil).Movimentos), ctx, pecaID, pagina)
+}
+
+// MockConsultaOrdensServico is a mock of ConsultaOrdensServico interface.
+type MockConsultaOrdensServico struct {
+	ctrl     *gomock.Controller
+	recorder *MockConsultaOrdensServicoMockRecorder
+}
+
+// MockConsultaOrdensServicoMockRecorder is the mock recorder for MockConsultaOrdensServico.
+type MockConsultaOrdensServicoMockRecorder struct {
+	mock *MockConsultaOrdensServico
+}
+
+// NewMockConsultaOrdensServico creates a new mock instance.
+func NewMockConsultaOrdensServico(ctrl *gomock.Controller) *MockConsultaOrdensServico {
+	mock := &MockConsultaOrdensServico{ctrl: ctrl}
+	mock.recorder = &MockConsultaOrdensServicoMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockConsultaOrdensServico) EXPECT() *MockConsultaOrdensServicoMockRecorder {
+	return m.recorder
+}
+
+// Listar mocks base method.
+func (m *MockConsultaOrdensServico) Listar(ctx context.Context, filtro service.FiltroOrdensServico) ([]readmodel.OrdemServicoResumo, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Listar", ctx, filtro)
+	ret0, _ := ret[0].([]readmodel.OrdemServicoResumo)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Listar indicates an expected call of Listar.
+func (mr *MockConsultaOrdensServicoMockRecorder) Listar(ctx, filtro interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Listar", reflect.TypeOf((*MockConsultaOrdensServico)(nil).Listar), ctx, filtro)
+}
+
+// TempoMedio mocks base method.
+func (m *MockConsultaOrdensServico) TempoMedio(ctx context.Context, periodo service.Periodo) (readmodel.TempoMedioExecucao, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "TempoMedio", ctx, periodo)
+	ret0, _ := ret[0].(readmodel.TempoMedioExecucao)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// TempoMedio indicates an expected call of TempoMedio.
+func (mr *MockConsultaOrdensServicoMockRecorder) TempoMedio(ctx, periodo interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TempoMedio", reflect.TypeOf((*MockConsultaOrdensServico)(nil).TempoMedio), ctx, periodo)
+}
+
+// TempoMedioPorServico mocks base method.
+func (m *MockConsultaOrdensServico) TempoMedioPorServico(ctx context.Context, periodo service.Periodo) ([]readmodel.TempoMedioServico, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "TempoMedioPorServico", ctx, periodo)
+	ret0, _ := ret[0].([]readmodel.TempoMedioServico)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// TempoMedioPorServico indicates an expected call of TempoMedioPorServico.
+func (mr *MockConsultaOrdensServicoMockRecorder) TempoMedioPorServico(ctx, periodo interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TempoMedioPorServico", reflect.TypeOf((*MockConsultaOrdensServico)(nil).TempoMedioPorServico), ctx, periodo)
+}

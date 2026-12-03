@@ -94,8 +94,8 @@ func novaApp(t *testing.T) *fxApp {
 			return fn(a.repos)
 		})
 
-	// store (read model) não é usado pelos comandos: nil.
-	a.svc = service.NewOrdemServicoService(a.uow, nil, a.eventos)
+	// Os comandos não usam as portas de consulta: nil.
+	a.svc = service.NewOrdemServicoService(a.uow, nil, nil, a.eventos)
 	return a
 }
 
