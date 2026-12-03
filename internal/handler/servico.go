@@ -32,7 +32,7 @@ func (server *Server) CriarServico(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusCreated, dto.NewServicoResponse(*servico))
+	ctx.JSON(http.StatusCreated, dto.NewServicoResponse(servico))
 }
 
 // ListarServicos godoc
@@ -88,7 +88,7 @@ func (server *Server) BuscarServico(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.NewServicoResponse(*servico))
+	ctx.JSON(http.StatusOK, dto.NewServicoResponse(servico))
 }
 
 // AtualizarServico godoc
@@ -122,7 +122,7 @@ func (server *Server) AtualizarServico(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.NewServicoResponse(*servico))
+	ctx.JSON(http.StatusOK, dto.NewServicoResponse(servico))
 }
 
 // InativarServico godoc
@@ -147,5 +147,5 @@ func (server *Server) InativarServico(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.NewServicoResponse(*servico))
+	ctx.JSON(http.StatusOK, dto.NewServicoResponse(servico))
 }

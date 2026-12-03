@@ -1,20 +1,34 @@
 package middleware
 
 import (
-	"database/sql"
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
-	mockdb "github.com/Teixeiraass/backend_techchallenger/db/mock"
-	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
+	"github.com/Teixeiraass/backend_techchallenger/internal/readmodel"
 	"github.com/Teixeiraass/backend_techchallenger/token"
 	"github.com/Teixeiraass/backend_techchallenger/util"
 	"github.com/gin-gonic/gin"
-	"github.com/golang/mock/gomock"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
+
+// leitorFalso responde no lugar do caso de uso de usuários e conta as consultas.
+type leitorFalso struct {
+	usuario  readmodel.Usuario
+	err      error
+	chamadas int
+}
+
+func (l *leitorFalso) BuscarUsuario(context.Context, uuid.UUID) (readmodel.Usuario, error) {
+	l.chamadas++
+	return l.usuario, l.err
+}
+
+var errUsuarioNaoEncontrado = errors.New("usuário não encontrado")
 
 func TestAuthMiddleware(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -25,7 +39,8 @@ func TestAuthMiddleware(t *testing.T) {
 	testCases := []struct {
 		name          string
 		setupAuth     func(t *testing.T, request *http.Request, tokenMaker token.Maker)
-		buildStubs    func(store *mockdb.MockStore)
+		leitor        leitorFalso
+		consultas     int
 		checkResponse func(t *testing.T, recorder *httptest.ResponseRecorder)
 	}{
 		{
@@ -33,12 +48,8 @@ func TestAuthMiddleware(t *testing.T) {
 			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
 				AddAuthorization(t, request, tokenMaker, AuthorizationTypeBearer, "user", util.RandomInt(1, 10), util.RandomUuid(), PapelAtendente, time.Minute)
 			},
-			buildStubs: func(store *mockdb.MockStore) {
-				store.EXPECT().
-					GetUsuario(gomock.Any(), gomock.Any()).
-					Times(1).
-					Return(db.Usuario{Ativo: true, Papel: PapelAtendente}, nil)
-			},
+			leitor:    leitorFalso{usuario: readmodel.Usuario{Ativo: true, Papel: PapelAtendente}, err: nil},
+			consultas: 1,
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusOK, recorder.Code)
 			},
@@ -46,9 +57,7 @@ func TestAuthMiddleware(t *testing.T) {
 		{
 			name:      "NoAuthorization",
 			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {},
-			buildStubs: func(store *mockdb.MockStore) {
-				store.EXPECT().GetUsuario(gomock.Any(), gomock.Any()).Times(0)
-			},
+			consultas: 0,
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusUnauthorized, recorder.Code)
 			},
@@ -58,9 +67,7 @@ func TestAuthMiddleware(t *testing.T) {
 			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
 				AddAuthorization(t, request, tokenMaker, "unsupported", "user", util.RandomInt(1, 10), util.RandomUuid(), PapelAtendente, time.Minute)
 			},
-			buildStubs: func(store *mockdb.MockStore) {
-				store.EXPECT().GetUsuario(gomock.Any(), gomock.Any()).Times(0)
-			},
+			consultas: 0,
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusUnauthorized, recorder.Code)
 			},
@@ -70,9 +77,7 @@ func TestAuthMiddleware(t *testing.T) {
 			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
 				AddAuthorization(t, request, tokenMaker, "", "user", util.RandomInt(1, 10), util.RandomUuid(), PapelAtendente, time.Minute)
 			},
-			buildStubs: func(store *mockdb.MockStore) {
-				store.EXPECT().GetUsuario(gomock.Any(), gomock.Any()).Times(0)
-			},
+			consultas: 0,
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusUnauthorized, recorder.Code)
 			},
@@ -82,9 +87,7 @@ func TestAuthMiddleware(t *testing.T) {
 			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
 				AddAuthorization(t, request, tokenMaker, AuthorizationTypeBearer, "user", util.RandomInt(1, 10), util.RandomUuid(), PapelAtendente, -time.Minute)
 			},
-			buildStubs: func(store *mockdb.MockStore) {
-				store.EXPECT().GetUsuario(gomock.Any(), gomock.Any()).Times(0)
-			},
+			consultas: 0,
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusUnauthorized, recorder.Code)
 			},
@@ -94,12 +97,8 @@ func TestAuthMiddleware(t *testing.T) {
 			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
 				AddAuthorization(t, request, tokenMaker, AuthorizationTypeBearer, "user", util.RandomInt(1, 10), util.RandomUuid(), PapelAtendente, time.Minute)
 			},
-			buildStubs: func(store *mockdb.MockStore) {
-				store.EXPECT().
-					GetUsuario(gomock.Any(), gomock.Any()).
-					Times(1).
-					Return(db.Usuario{}, sql.ErrNoRows)
-			},
+			leitor:    leitorFalso{usuario: readmodel.Usuario{}, err: errUsuarioNaoEncontrado},
+			consultas: 1,
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusUnauthorized, recorder.Code)
 			},
@@ -109,12 +108,8 @@ func TestAuthMiddleware(t *testing.T) {
 			setupAuth: func(t *testing.T, request *http.Request, tokenMaker token.Maker) {
 				AddAuthorization(t, request, tokenMaker, AuthorizationTypeBearer, "user", util.RandomInt(1, 10), util.RandomUuid(), PapelAtendente, time.Minute)
 			},
-			buildStubs: func(store *mockdb.MockStore) {
-				store.EXPECT().
-					GetUsuario(gomock.Any(), gomock.Any()).
-					Times(1).
-					Return(db.Usuario{Ativo: false}, nil)
-			},
+			leitor:    leitorFalso{usuario: readmodel.Usuario{Ativo: false}, err: nil},
+			consultas: 1,
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusForbidden, recorder.Code)
 			},
@@ -124,18 +119,14 @@ func TestAuthMiddleware(t *testing.T) {
 	for i := range testCases {
 		tc := testCases[i]
 		t.Run(tc.name, func(t *testing.T) {
-			ctrl := gomock.NewController(t)
-			defer ctrl.Finish()
-
-			store := mockdb.NewMockStore(ctrl)
-			tc.buildStubs(store)
+			leitor := tc.leitor
 
 			router := gin.New()
 
 			authPath := "/auth"
 			router.GET(
 				authPath,
-				Auth(tokenMaker, store),
+				Auth(tokenMaker, &leitor),
 				func(ctx *gin.Context) {
 					ctx.JSON(http.StatusOK, gin.H{})
 				},
@@ -148,6 +139,7 @@ func TestAuthMiddleware(t *testing.T) {
 			tc.setupAuth(t, request, tokenMaker)
 			router.ServeHTTP(recorder, request)
 			tc.checkResponse(t, recorder)
+			require.Equal(t, tc.consultas, leitor.chamadas)
 		})
 	}
 }
@@ -165,7 +157,7 @@ func TestRequireRoleMiddleware(t *testing.T) {
 			name:   "AdminAlwaysPasses",
 			papeis: []string{PapelMecanico},
 			setupContext: func(ctx *gin.Context) {
-				ctx.Set(CurrentUserKey, db.Usuario{Papel: PapelAdministrador})
+				ctx.Set(CurrentUserKey, readmodel.Usuario{Papel: PapelAdministrador})
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusOK, recorder.Code)
@@ -175,7 +167,7 @@ func TestRequireRoleMiddleware(t *testing.T) {
 			name:   "AdminOnlyRoute",
 			papeis: nil,
 			setupContext: func(ctx *gin.Context) {
-				ctx.Set(CurrentUserKey, db.Usuario{Papel: PapelAdministrador})
+				ctx.Set(CurrentUserKey, readmodel.Usuario{Papel: PapelAdministrador})
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusOK, recorder.Code)
@@ -185,7 +177,7 @@ func TestRequireRoleMiddleware(t *testing.T) {
 			name:   "MatchingRole",
 			papeis: []string{PapelAtendente, PapelMecanico},
 			setupContext: func(ctx *gin.Context) {
-				ctx.Set(CurrentUserKey, db.Usuario{Papel: PapelMecanico})
+				ctx.Set(CurrentUserKey, readmodel.Usuario{Papel: PapelMecanico})
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusOK, recorder.Code)
@@ -195,7 +187,7 @@ func TestRequireRoleMiddleware(t *testing.T) {
 			name:   "OtherRole",
 			papeis: []string{PapelMecanico},
 			setupContext: func(ctx *gin.Context) {
-				ctx.Set(CurrentUserKey, db.Usuario{Papel: PapelAtendente})
+				ctx.Set(CurrentUserKey, readmodel.Usuario{Papel: PapelAtendente})
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusForbidden, recorder.Code)
@@ -205,7 +197,7 @@ func TestRequireRoleMiddleware(t *testing.T) {
 			name:   "NonAdminOnAdminOnlyRoute",
 			papeis: nil,
 			setupContext: func(ctx *gin.Context) {
-				ctx.Set(CurrentUserKey, db.Usuario{Papel: PapelAtendente})
+				ctx.Set(CurrentUserKey, readmodel.Usuario{Papel: PapelAtendente})
 			},
 			checkResponse: func(t *testing.T, recorder *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusForbidden, recorder.Code)

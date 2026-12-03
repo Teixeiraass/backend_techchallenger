@@ -2,26 +2,32 @@ Fetching vulnerabilities from the database...
 
 Checking the code against the vulnerabilities...
 
-The package pattern matched the following 18 root packages:
+The package pattern matched the following 24 root packages:
   github.com/Teixeiraass/backend_techchallenger/db/sqlc
   github.com/Teixeiraass/backend_techchallenger/docs
   github.com/Teixeiraass/backend_techchallenger/internal/domain
+  github.com/Teixeiraass/backend_techchallenger/internal/eventos
   github.com/Teixeiraass/backend_techchallenger/internal/domain/cliente
   github.com/Teixeiraass/backend_techchallenger/internal/domain/estoque
   github.com/Teixeiraass/backend_techchallenger/internal/domain/ordemservico
-  github.com/Teixeiraass/backend_techchallenger/util
+  github.com/Teixeiraass/backend_techchallenger/internal/readmodel
   github.com/Teixeiraass/backend_techchallenger/internal/dto
   github.com/Teixeiraass/backend_techchallenger/token
   github.com/Teixeiraass/backend_techchallenger/internal/middleware
   github.com/Teixeiraass/backend_techchallenger/internal/routes
   github.com/Teixeiraass/backend_techchallenger/internal/domain/veiculo
   github.com/Teixeiraass/backend_techchallenger/notification
+  github.com/Teixeiraass/backend_techchallenger/util
   github.com/Teixeiraass/backend_techchallenger/internal/service
   github.com/Teixeiraass/backend_techchallenger/internal/handler
+  github.com/Teixeiraass/backend_techchallenger/internal/repository
+  github.com/Teixeiraass/backend_techchallenger/internal/app
   github.com/Teixeiraass/backend_techchallenger/cmd/server
   github.com/Teixeiraass/backend_techchallenger/db/mock
+  github.com/Teixeiraass/backend_techchallenger/internal/arquitetura
   github.com/Teixeiraass/backend_techchallenger/internal/integration
-Govulncheck scanned the following 59 modules and the go1.26.10 standard library:
+  github.com/Teixeiraass/backend_techchallenger/internal/repository/mock
+Govulncheck scanned the following 59 modules and the go1.26.11 standard library:
   github.com/Teixeiraass/backend_techchallenger
   github.com/KyleBanks/depth@v1.2.1
   github.com/PuerkitoBio/purell@v1.1.1

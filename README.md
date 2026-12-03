@@ -24,7 +24,7 @@ Hoje a oficina controla atendimento, diagnóstico, execução e entrega com anot
 1. O **atendente** cadastra o cliente (CPF/CNPJ validado e e-mail obrigatório) e o veículo (placa validada) e abre a OS com os serviços e peças. A OS nasce **Recebida** e o orçamento é calculado na hora.
 2. O **mecânico** inicia o **diagnóstico**, ajusta os itens e envia o orçamento. A OS passa para **Aguardando aprovação** e o cliente é notificado por e-mail.
 3. O **cliente** aprova ou rejeita pelo link de acompanhamento, informando o CPF/CNPJ:
-   - **Aprovou:** o sistema coloca a OS **Em execução** e baixa o estoque das peças na mesma transação. Se faltar peça, a aprovação fica registrada, o administrador recebe um pedido de reposição e, depois da reposição, o atendente ou o mecânico inicia a execução.
+   - **Aprovou:** o sistema coloca a OS **Em execução** e baixa o estoque das peças na mesma transação. Se faltar peça, a aprovação fica registrada, o administrador recebe um pedido de reposição e, depois da reposição, o atendente ou o mecânico inicia a execução. Aprovar de novo não dá erro: a resposta é 200 com o estado atual.
    - **Rejeitou:** a OS volta para diagnóstico. Dali sai um novo orçamento ou o veículo é entregue sem execução.
 4. Durante a execução, o mecânico pode registrar um **reparo adicional**. Ele só entra na OS se o cliente autorizar.
 5. O mecânico **finaliza** a OS, e o tempo de execução fica registrado. O atendente **entrega** o veículo.
@@ -33,36 +33,72 @@ Status: `RECEBIDA → EM_DIAGNOSTICO → AGUARDANDO_APROVACAO → EM_EXECUCAO �
 
 ## Arquitetura
 
-**Monólito em camadas**, com o domínio isolado de banco e HTTP:
+**Monólito com arquitetura hexagonal (portas e adaptadores).** O domínio e os casos de uso ficam no centro e não conhecem banco nem HTTP; tudo o que é externo entra por uma porta (interface) e é ligado na raiz de composição.
 
 ```
-HTTP (Gin)                    internal/routes + internal/handler   rotas, binding, mapeamento erro → status
-   │                          internal/middleware                  autenticação (JWT/PASETO) e papéis
-   ▼
-Aplicação (casos de uso)      internal/service                     um método por comando; abre a transação,
-   │                                                               carrega dados, aplica o domínio, persiste
-   ▼
-Domínio (DDD)                 internal/domain/...                  agregados, objetos de valor e regras puras
-   │                                                               (sem dependência de banco ou framework)
-   ▼
-Infraestrutura                db/sqlc (sqlc + Store.ExecTx)        acesso ao PostgreSQL e transações
-                              db/migration (golang-migrate)        schema versionado + dados de demonstração
-                              notification/                        porta de notificação (adaptador de log)
-                              token/                               JWT HS256 (padrão) e PASETO v2
+                 ┌──────────── adaptadores de entrada ────────────┐
+                 │ internal/routes      rotas e papéis por rota    │
+                 │ internal/middleware  autenticação e papéis      │
+                 │ internal/handler     binding, erro → status HTTP│
+                 └───────────────────────┬────────────────────────┘
+                                         │ chama os casos de uso
+                 ┌───────────────────────▼────────────────────────┐
+                 │ APLICAÇÃO   internal/service                    │
+                 │   casos de uso (um método por comando/consulta) │
+                 │   portas.go: interfaces que a aplicação exige   │
+                 │   politicas.go: reações aos eventos de domínio  │
+                 │ internal/dto        entrada e saída dos casos   │
+                 │ internal/readmodel  projeções de leitura        │
+                 ├─────────────────────────────────────────────────┤
+                 │ DOMÍNIO     internal/domain/...                 │
+                 │   agregados, objetos de valor, eventos e as     │
+                 │   portas de repositório dos agregados           │
+                 └───────────────────────▲────────────────────────┘
+                                         │ implementam as portas
+                 ┌───────────────────────┴────────────────────────┐
+                 │ adaptadores de saída                            │
+                 │ internal/repository  portas sobre o sqlc        │
+                 │ internal/eventos     despachante em processo    │
+                 │ notification/        envio de e-mail            │
+                 │ token/               JWT HS256 e PASETO v2      │
+                 │ db/sqlc, db/migration  PostgreSQL               │
+                 └─────────────────────────────────────────────────┘
+
+ internal/app  raiz de composição: liga adaptadores às portas e monta o servidor
 ```
+
+**Regra de dependência:** as setas de import só apontam para dentro. `internal/domain` não importa nada do projeto além dele mesmo; `internal/service` importa o domínio, os read models e os DTOs, e nunca `db/sqlc`, `database/sql`, `lib/pq`, Gin ou os adaptadores; o adaptador HTTP não importa o sqlc nem os repositórios. Essa regra é um teste (`internal/arquitetura`): quem a violar quebra o CI com o nome do arquivo.
+
+Portas e quem as implementa:
+
+| Porta | Definida em | Adaptador |
+|---|---|---|
+| `ordemservico.Repositorio`, `estoque.Repositorio` (agregados) | `internal/domain` | `repository.OrdemServicoRepositorio`, `repository.PecaRepositorio` |
+| `UnidadeDeTrabalho`, `Repositorios`, `Catalogo` | `internal/service/portas.go` | `repository.UnidadeDeTrabalho`, `repository.Catalogo` |
+| `ClienteRepositorio`, `VeiculoRepositorio`, `ServicoRepositorio` | `internal/service/portas.go` | `internal/repository/cadastro_sqlc.go`, `servico_sqlc.go` |
+| `UsuarioRepositorio`, `SessaoRepositorio` | `internal/service/portas.go` | `internal/repository/identidade_sqlc.go` |
+| `ConsultaOrdensServico`, `ConsultaEstoque` (listagens e relatório) | `internal/service/portas.go` | `internal/repository/consultas_sqlc.go` |
+| `Publicador` (eventos de domínio) | `internal/service/portas.go` | `eventos.Despachante` |
+| `notification.Sender` (e-mail) | `notification/` | `LogSender` (MVP), `NoopSender` (testes) |
+| `token.Maker` | `token/` | JWT e PASETO |
+| `middleware.LeitorDeUsuarios` (autenticação) | `internal/middleware` | o próprio caso de uso `service.UsuarioService` |
+
+Os adaptadores de repositório traduzem os erros do PostgreSQL (linha não encontrada, unicidade, chave estrangeira) para erros da aplicação, como `ErrClienteNaoEncontrado` ou `ErrPlacaDuplicada`. Caso de uso e handler nunca veem erro de driver.
 
 Elementos de DDD no código:
 
 | Bounded context | Agregados | Objetos de valor / regras |
 |---|---|---|
 | Cadastro | Cliente, Veículo | `cliente.Documento` (CPF/CNPJ), `veiculo.Placa` |
-| Ordem de Serviço | OrdemServico (itens, reparos, histórico) | `ordemservico.Status` (máquina de estados), `Orcamento`, `StatusOrcamento` |
-| Catálogo e estoque | Peça (peça ou insumo), Serviço | `estoque` (saldo nunca negativo, reposição > 0, estoque mínimo) |
+| Ordem de Serviço | `ordemservico.OrdemServico` (raiz com `Item` e `ReparoAdicional` como entidades internas; todo comando é um método da raiz) | `ordemservico.Status` (máquina de estados), `Orcamento`, `StatusOrcamento`, `CatalogoServico`/`CatalogoPeca` |
+| Catálogo e estoque | `estoque.Peca` (peça ou insumo; `Baixar`, `Repor`, `Ajustar` devolvem o `MovimentoEstoque`), Serviço | `estoque` (saldo nunca negativo, reposição > 0, estoque mínimo) |
 | Identidade e acesso | Usuário | papéis `ADMINISTRADOR`, `ATENDENTE`, `MECANICO` (`middleware.RequireRole`) |
 
 Tipos de subdomínio e padrões de integração entre os contextos: [mapa de contexto](docs/ddd/mapa-de-contexto.md). Fluxos de negócio: [event storming](docs/ddd/event-storming.pdf).
 
-**Transações:** todo comando que altera mais de um registro roda dentro de `Store.ExecTx`, como abrir a OS com itens, aprovar e baixar estoque, ou autorizar um reparo. A OS fica travada com `SELECT ... FOR NO KEY UPDATE` durante o comando. A baixa usa `UPDATE ... WHERE quantidade_estoque >= qtd`, e a tabela tem `CHECK (quantidade_estoque >= 0)`. Assim, duas OS concorrentes nunca deixam o saldo negativo; há um teste de integração com 10 baixas simultâneas que prova isso.
+**Eventos de domínio:** os eventos pivotais do event storming (`OS recebida`, `Orçamento enviado ao cliente`, `Orçamento aprovado`, `Execução iniciada`, `Reparo adicional identificado`, `OS finalizada`, `Veículo entregue`, `Estoque baixado`, `Estoque baixo detectado`, `Estoque insuficiente detectado`…) são registrados pelas raízes dos agregados e publicados **depois do commit** por um despachante síncrono em processo. As políticas (notificar o cliente, pedir reposição ao administrador) são handlers assinados na raiz de composição (`internal/app`); a falha de um handler fica no log e não desfaz a operação. A relação evento → código está na [LU §5.3](docs/ddd/linguagem-ubiqua.md).
+
+**Transações:** todo comando que altera mais de um registro roda dentro de uma unidade de trabalho (`Store.ExecTx` por baixo), como abrir a OS com itens, aprovar e baixar estoque, ou autorizar um reparo. A OS fica travada com `SELECT ... FOR NO KEY UPDATE` durante o comando. A baixa usa `UPDATE ... WHERE quantidade_estoque >= qtd`, e a tabela tem `CHECK (quantidade_estoque >= 0)`. Assim, duas OS concorrentes nunca deixam o saldo negativo; há um teste de integração com 10 baixas simultâneas que prova isso.
 
 ## Tecnologias
 
@@ -85,7 +121,7 @@ Tipos de subdomínio e padrões de integração entre os contextos: [mapa de con
 
 O domínio é relacional e transacional. Por isso a escolha foi o PostgreSQL:
 
-- **Consistência forte (ACID):** aprovar o orçamento, mudar o status e baixar o estoque precisa acontecer de forma atômica. Se faltar uma peça, nada pode ser gravado. Transações e `SELECT ... FOR UPDATE` resolvem isso de forma nativa.
+- **Consistência forte (ACID):** iniciar a execução e baixar o estoque das peças acontece em uma única transação: se faltar uma peça, a OS não entra em execução e nenhuma baixa é gravada. A aprovação do cliente fica registrada em uma transação própria, antes dessa, para não se perder quando a execução não puder começar; por isso repetir a aprovação devolve 200 com o estado atual (operação idempotente). Transações e `SELECT ... FOR UPDATE` resolvem isso de forma nativa.
 - **Integridade garantida pelo banco:** chaves estrangeiras (cliente → veículo → OS → itens), `UNIQUE` (CPF/CNPJ, placa, código da peça) e `CHECK` (status válidos, saldo ≥ 0) protegem as invariantes mesmo se a aplicação tiver um bug.
 - **Concorrência no estoque:** o `UPDATE` condicional permite que várias OS disputem a mesma peça sem lock global e sem saldo negativo.
 - **Consultas analíticas:** o tempo médio de execução sai de agregações (`AVG`, `EXTRACT(EPOCH ...)`, `GROUP BY`) direto em SQL.
@@ -111,6 +147,7 @@ O compose sobe o PostgreSQL, espera ele ficar saudável, aplica as migrations (s
 
 - Health check: `curl http://localhost:8080/api/v1/helper`
 - Se a porta 8080 estiver ocupada: `API_PORT=8090 docker compose up --build -d`
+- Fuso horário: o compose e a imagem fixam `TZ=America/Sao_Paulo`. As datas dos filtros (`data_inicio`/`data_fim` do tempo médio) são interpretadas no fuso do servidor; rodando a API fora do container, use o `TZ` da sua máquina ou exporte `TZ=America/Sao_Paulo`.
 - Para parar: `docker compose down`. Para zerar o banco: `docker compose down -v`
 
 ### Localmente (API fora do container)
@@ -179,8 +216,11 @@ curl -s -X POST $API/ordens-servico/$OS/entregar  -H "Authorization: Bearer $ATD
 | Tipo | Onde | Precisa de banco? |
 |---|---|---|
 | Unitários de domínio | `internal/domain/**` | não |
-| Unitários de casos de uso (gomock) | `internal/service` | não |
-| HTTP dos handlers, autenticação e papéis (gomock) | `internal/handler`, `internal/middleware` | não |
+| Unitários de casos de uso, com mock das portas (gomock) | `internal/service` | não |
+| Adaptadores de repositório, com mock do banco: mapeamento de parâmetros e tradução de erros | `internal/repository` | não |
+| HTTP dos handlers, autenticação e papéis (do HTTP até o mock do banco) | `internal/handler`, `internal/middleware` | não |
+| Regras de dependência entre as camadas | `internal/arquitetura` | não |
+| Raiz de composição: rotas registradas e políticas assinadas | `internal/app` | não |
 | Integração das queries, transações e concorrência | `db/sqlc` | sim |
 | Integração dos fluxos principais pela API (aprovação, rejeição, falta de estoque, reparo adicional, segurança) | `internal/integration` | sim |
 | Integração da gestão administrativa pela API (CRUD de clientes, veículos, serviços e peças, controle de estoque, detalhe e itens da OS, usuários) | `internal/integration` | sim |
@@ -197,12 +237,13 @@ make test
 make coverage
 ```
 
-**Cobertura dos domínios críticos: 96,8%** (mínimo exigido: 80%). O CI falha se ficar abaixo de 80%.
+**Cobertura dos domínios críticos: 99,2%** (mínimo exigido: 80%). O CI falha se ficar abaixo de 80%.
 
 | Pacote | Cobertura |
 |---|---|
 | internal/domain (todos os subpacotes) | 99–100% |
-| internal/service | 95,9% |
+| internal/service | 98,9% |
+| internal/repository | 99,7% |
 | internal/handler | 99,4% |
 | internal/middleware | 100% |
 
@@ -222,7 +263,7 @@ Resultado atual: govulncheck com 0 vulnerabilidades alcançáveis, gosec com 0 p
 
 ```
 .
-├── cmd/server/            # main: carrega config, conecta no banco, sobe o servidor
+├── cmd/server/            # main: carrega config, conecta no banco e chama internal/app
 ├── db/
 │   ├── migration/         # migrations versionadas (schema + seed de demonstração)
 │   ├── query/             # SQL de entrada do sqlc
@@ -235,12 +276,18 @@ Resultado atual: govulncheck com 0 vulnerabilidades alcançáveis, gosec com 0 p
 │   ├── testes/            # evidências de testes e cobertura
 │   └── swagger.*          # OpenAPI gerado
 ├── internal/
-│   ├── domain/            # DDD: cliente, veiculo, ordemservico, estoque (regras puras)
-│   ├── service/           # casos de uso (comandos e consultas) e transações
+│   ├── domain/            # DDD: cliente, veiculo, ordemservico (agregado com itens e reparos), estoque
+│   ├── service/           # casos de uso (*_service.go, ordem_servico_comandos.go, ordem_servico_consultas.go),
+│   │                      # portas.go (todas as portas da aplicação) e politicas.go
+│   ├── dto/               # entrada e saída dos casos de uso (requests e responses da API)
+│   ├── readmodel/         # projeções de leitura, sem dependência do banco
+│   ├── repository/        # adaptadores sqlc das portas + mocks das portas (mockrepo)
+│   ├── eventos/           # despachante de eventos de domínio (síncrono, em processo)
 │   ├── handler/           # handlers HTTP + anotações Swagger
 │   ├── routes/            # registro de rotas e papéis por rota
 │   ├── middleware/        # autenticação e autorização por papel
-│   ├── dto/               # requests e responses da API
+│   ├── app/               # raiz de composição: liga adaptadores às portas
+│   ├── arquitetura/       # teste das regras de dependência entre as camadas
 │   └── integration/       # testes ponta a ponta dos fluxos principais
 ├── notification/          # porta de notificação (adaptador de log)
 ├── token/                 # JWT (padrão) e PASETO
@@ -259,7 +306,7 @@ Resultado atual: govulncheck com 0 vulnerabilidades alcançáveis, gosec com 0 p
 | `make up` / `make down` | sobe ou derruba o ambiente completo |
 | `make migrateup` / `make migratedown` | aplica ou desfaz as migrations no banco local |
 | `make new_migration name=xxx` | cria uma nova migration |
-| `make sqlc` / `make mock` / `make swag` | gera de novo o código do sqlc, o mock e o Swagger |
+| `make sqlc` / `make mock` / `make mockrepo` / `make swag` | gera de novo o código do sqlc, o mock do Store, os mocks dos repositórios e o Swagger |
 | `make server` | roda a API localmente |
 | `make test` / `make coverage` | testes completos / cobertura dos domínios críticos |
 | `make vulncheck` / `make gosec` / `make trivy` | análise de segurança |

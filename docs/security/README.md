@@ -14,7 +14,7 @@ Data da análise: 03/11/2026. Os relatórios brutos estão nesta pasta e são ge
 
 1. **Dependências com vulnerabilidades alcançáveis** (govulncheck): `golang.org/x/net` v0.55.0 (GO-2026-6603, 6611, 6612, 6617, HTTP/2) e `github.com/quic-go/quic-go` v0.59.0 (GO-2026-5676), ambas trazidas pelo Gin. Atualizadas para `x/net` v0.60.0 e `quic-go` v0.59.1.
 2. **`golang.org/x/net` v0.60.0** (govulncheck e Trivy, 03/11): GO-2026-6866 e GO-2026-6860 no parser de HTML, não alcançáveis pelo código. Atualizado para v0.62.0.
-3. **Biblioteca padrão do Go**: a versão 1.26.0 tinha 32 vulnerabilidades corrigidas em patches posteriores. O `go.mod` fixa `toolchain go1.26.10` e o Dockerfile usa `golang:1.26.10-alpine3.23`.
+3. **Biblioteca padrão do Go**: a versão 1.26.0 tinha 32 vulnerabilidades corrigidas em patches posteriores. O `go.mod` fixa `toolchain go1.26.11` e o Dockerfile usa `golang:1.26.11-alpine3.23`. A 1.26.11 entrou em 03/12 para corrigir a GO-2026-6859 (queda do servidor HTTP/1 por corrida no `MaxBytesReader` de `net/http`), que o govulncheck apontou como alcançável na 1.26.10.
 4. **Binário `migrate` da imagem** (Trivy): o binário pré-compilado do golang-migrate trazia 114 vulnerabilidades (4 críticas e 51 altas), vindas de Go e drivers antigos. Agora o Dockerfile compila o `migrate` v4.20.1 com o mesmo Go 1.26.10 e só com o driver postgres. Resultado: 0.
 5. **gosec**:
    - G104: erros do `viper.BindEnv` eram ignorados. Agora são tratados.

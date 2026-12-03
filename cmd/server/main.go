@@ -6,7 +6,8 @@ import (
 
 	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
 	_ "github.com/Teixeiraass/backend_techchallenger/docs"
-	"github.com/Teixeiraass/backend_techchallenger/internal/handler"
+	"github.com/Teixeiraass/backend_techchallenger/internal/app"
+	"github.com/Teixeiraass/backend_techchallenger/internal/eventos"
 	"github.com/Teixeiraass/backend_techchallenger/notification"
 	"github.com/Teixeiraass/backend_techchallenger/util"
 	_ "github.com/lib/pq"
@@ -42,7 +43,9 @@ func main() {
 
 	store := db.NewStore(conn)
 
-	server, err := handler.NewServer(config, store, notification.NewLogSender())
+	// A montagem das dependências fica em internal/app. O envio de e-mail
+	// entra pela porta notification.Sender.
+	server, err := app.NovoServidor(config, store, eventos.NovoDespachante(), notification.NewLogSender())
 	if err != nil {
 		log.Fatal("cannot create server: ", err)
 	}

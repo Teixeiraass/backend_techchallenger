@@ -100,7 +100,7 @@ func (server *Server) GetUsuarioAtual(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.NewUsuarioResponse(*usuario))
+	ctx.JSON(http.StatusOK, dto.NewUsuarioResponse(usuario))
 }
 
 // CriarUsuario godoc
@@ -128,7 +128,7 @@ func (server *Server) CriarUsuario(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusCreated, dto.NewUsuarioResponse(*usuario))
+	ctx.JSON(http.StatusCreated, dto.NewUsuarioResponse(usuario))
 }
 
 // ListarUsuarios godoc
@@ -192,5 +192,5 @@ func (server *Server) AtualizarUsuarioAtivo(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.NewUsuarioResponse(*usuario))
+	ctx.JSON(http.StatusOK, dto.NewUsuarioResponse(usuario))
 }

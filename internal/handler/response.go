@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"database/sql"
 	"errors"
 	"log"
 	"net/http"
@@ -29,11 +28,6 @@ func handleError(ctx *gin.Context, err error) {
 	var domainErr *domain.Error
 	if errors.As(err, &domainErr) {
 		ctx.JSON(statusForKind(domainErr.Kind), ErrorResponse{Error: err.Error(), Code: domainErr.Code})
-		return
-	}
-
-	if errors.Is(err, sql.ErrNoRows) {
-		ctx.JSON(http.StatusNotFound, ErrorResponse{Error: "recurso não encontrado", Code: "NAO_ENCONTRADO"})
 		return
 	}
 

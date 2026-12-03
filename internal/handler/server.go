@@ -1,20 +1,16 @@
 package handler
 
 import (
-	"fmt"
-
-	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
 	"github.com/Teixeiraass/backend_techchallenger/internal/routes"
 	"github.com/Teixeiraass/backend_techchallenger/internal/service"
-	"github.com/Teixeiraass/backend_techchallenger/notification"
 	"github.com/Teixeiraass/backend_techchallenger/token"
-	"github.com/Teixeiraass/backend_techchallenger/util"
 	"github.com/gin-gonic/gin"
 )
 
+// Server é o adaptador HTTP: traduz requisições em chamadas aos casos de uso
+// e as respostas deles em JSON. Não conhece banco nem cria dependências; os
+// casos de uso chegam prontos de internal/app.
 type Server struct {
-	config              util.Config
-	store               db.Store
 	tokenMaker          token.Maker
 	router              *gin.Engine
 	UsuarioService      service.UsuarioService
@@ -25,34 +21,35 @@ type Server struct {
 	OrdemServicoService service.OrdemServicoService
 }
 
-func NewServer(config util.Config, store db.Store, sender notification.Sender) (*Server, error) {
-	tokenMaker, err := token.NewMaker(config.TokenType, config.TokenSymmetricKey)
-	if err != nil {
-		return nil, fmt.Errorf("cannot create token maker: %w", err)
-	}
+// Servicos reúne os casos de uso que o servidor HTTP expõe.
+type Servicos struct {
+	Usuario      service.UsuarioService
+	Cliente      service.ClienteService
+	Veiculo      service.VeiculoService
+	Servico      service.ServicoService
+	Peca         service.PecaService
+	OrdemServico service.OrdemServicoService
+}
 
+func NewServer(tokenMaker token.Maker, servicos Servicos) *Server {
 	server := &Server{
-		config:              config,
-		store:               store,
 		tokenMaker:          tokenMaker,
-		UsuarioService:      service.NewUsuarioService(store, tokenMaker, config),
-		ClienteService:      service.NewClienteService(store),
-		VeiculoService:      service.NewVeiculoService(store),
-		ServicoService:      service.NewServicoService(store),
-		PecaService:         service.NewPecaService(store, sender, config),
-		OrdemServicoService: service.NewOrdemServicoService(store, sender, config),
+		UsuarioService:      servicos.Usuario,
+		ClienteService:      servicos.Cliente,
+		VeiculoService:      servicos.Veiculo,
+		ServicoService:      servicos.Servico,
+		PecaService:         servicos.Peca,
+		OrdemServicoService: servicos.OrdemServico,
 	}
-
-	server.router = routes.Setup(server.tokenMaker, server.store, server)
-
-	return server, nil
+	server.router = routes.Setup(tokenMaker, servicos.Usuario, server)
+	return server
 }
 
 func (server *Server) Start(address string) error {
 	return server.router.Run(address)
 }
 
-// Router exposes the gin engine (used by the integration tests).
+// Router expõe o engine do gin (usado pelos testes de integração).
 func (server *Server) Router() *gin.Engine {
 	return server.router
 }

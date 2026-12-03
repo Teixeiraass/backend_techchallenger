@@ -32,7 +32,7 @@ func (server *Server) CriarCliente(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusCreated, dto.NewClienteResponse(*cliente))
+	ctx.JSON(http.StatusCreated, dto.NewClienteResponse(cliente))
 }
 
 // ListarClientes godoc
@@ -87,7 +87,7 @@ func (server *Server) BuscarCliente(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.NewClienteResponse(*cliente))
+	ctx.JSON(http.StatusOK, dto.NewClienteResponse(cliente))
 }
 
 // BuscarClientePorDocumento godoc
@@ -106,7 +106,7 @@ func (server *Server) BuscarClientePorDocumento(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.NewClienteResponse(*cliente))
+	ctx.JSON(http.StatusOK, dto.NewClienteResponse(cliente))
 }
 
 // AtualizarCliente godoc
@@ -139,7 +139,7 @@ func (server *Server) AtualizarCliente(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, dto.NewClienteResponse(*cliente))
+	ctx.JSON(http.StatusOK, dto.NewClienteResponse(cliente))
 }
 
 // RemoverCliente godoc
