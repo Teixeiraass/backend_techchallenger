@@ -1,7 +1,7 @@
 // Package eventos tem o despachante síncrono, em processo, dos eventos de
 // domínio. Os serviços publicam os eventos depois do commit da transação;
 // as políticas (notificar o cliente, pedir reposição) são handlers
-// assinados em cmd/server/main.go.
+// assinados em internal/app.
 package eventos
 
 import (

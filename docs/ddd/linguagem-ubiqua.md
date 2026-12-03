@@ -46,7 +46,7 @@ A coluna "No código" aponta onde cada termo aparece na implementação (Go). Ca
 | **Baixa de estoque** | Saída das unidades usadas, feita pelo sistema ao iniciar a execução. No reparo adicional, a baixa acontece quando o cliente autoriza. | `baixarEstoque()` em `ordem_servico_service.go`, query `BaixarEstoquePeca`; `AutorizarReparoAdicional` |
 | **Movimento de estoque** | Registro de cada reposição, ajuste ou baixa, com data e responsável. | tabela `movimentos_estoque` (ENTRADA, SAIDA, AJUSTE) |
 | **Notificação** | Aviso por e-mail. O cliente recebe quando o orçamento é enviado, quando há reparo adicional para autorizar e quando a OS é finalizada. O administrador recebe o pedido de reposição. | porta `notification.Sender`, adaptador `notification.LogSender` |
-| **E-mail (sistema externo)** | Serviço fora do sistema que entrega as notificações. No MVP, o envio é só registrado em log. | porta `notification.Sender`; `notification.LogSender` no `cmd/server/main.go` |
+| **E-mail (sistema externo)** | Serviço fora do sistema que entrega as notificações. No MVP, o envio é só registrado em log. | porta `notification.Sender`; `notification.LogSender`, escolhido em `cmd/server/main.go` |
 | **Link de acompanhamento** | Endereço pelo qual o cliente consulta a OS e decide o orçamento e o reparo adicional, sem login. O cliente informa o CPF/CNPJ. | `GET /api/v1/ordens-servico/{uuid}/andamento?documento=` |
 
 ### 1.3 Status da OS (ciclo de vida)
@@ -216,9 +216,9 @@ Diferença usada aqui: **entidade** tem identidade e histórico (muda ao longo d
 | Comandos | Casos de uso | um método por comando: OS em `internal/service/ordem_servico_comandos.go` (carrega o agregado, chama a raiz, persiste); demais em `internal/service/*_service.go` |
 | Consultas da OS | Casos de uso (leitura) | `internal/service/ordem_servico_consultas.go` (detalhe, andamento público, listagem, tempo médio) |
 | Carga e persistência do agregado | Infraestrutura (implementa a porta do domínio) | `internal/repository/ordemservico_sqlc.go` (`Carregar`, `CarregarParaAtualizar`, `Salvar` grava pela diferença e registra o histórico anotado na raiz) |
-| Read models (listagens, tempo médio, respostas de cadastro) | Projeções de leitura | `internal/readmodel/` (os DTOs em `internal/dto` dependem só do domínio e do read model, nunca do sqlc) |
+| Read models (listagens, tempo médio, respostas de cadastro) | Projeções de leitura | `internal/readmodel/` (sem dependência do banco; os adaptadores de `internal/repository` montam as projeções e os DTOs em `internal/dto` dependem só do domínio e do read model) |
 | Eventos de domínio | Fatos registrados pelas raízes e publicados após o commit | `internal/domain/evento.go` (`Evento`, `Registrador`), `internal/domain/ordemservico/eventos.go`, `internal/domain/estoque/eventos.go`; despachante em `internal/eventos/despachante.go` |
-| Políticas automáticas | Handlers de eventos (assinados em `cmd/server/main.go`) | `internal/service/politicas.go` (notificar o cliente: orçamento enviado, reparo identificado, OS finalizada; pedir reposição ao administrador: estoque insuficiente, estoque baixo). "Ao aprovar, iniciar execução" continua síncrona em `ordem_servico_comandos.go` |
+| Políticas automáticas | Handlers de eventos (assinados em `internal/app`) | `internal/service/politicas.go` (notificar o cliente: orçamento enviado, reparo identificado, OS finalizada; pedir reposição ao administrador: estoque insuficiente, estoque baixo). "Ao aprovar, iniciar execução" continua síncrona em `ordem_servico_comandos.go` |
 | Notificação | Porta e adaptador | `notification/sender.go`, `notification/log_sender.go` |
 | Autenticação (JWT, padrão, ou PASETO) e papéis | Infraestrutura | `token/`, `internal/middleware/auth.go` |
 | Transações | Infraestrutura | `db/sqlc/store.go` (`ExecTx`), encapsulado pela unidade de trabalho (`internal/repository/unidade_de_trabalho.go`) |
@@ -256,7 +256,7 @@ Em vez de um `PATCH /status` genérico, cada transição tem sua rota de comando
 
 ### 5.3 Eventos → onde acontecem no código
 
-Os eventos pivotais do Event Storming existem no código como tipos de `internal/domain` (`domain.Evento`: `Nome()` com o nome desta seção e `OcorridoEm()`). As raízes dos agregados registram os eventos enquanto executam os comandos (`domain.Registrador`, embutido em `OrdemServico` e em `Peca`); o serviço os publica **depois do commit** da transação pelo despachante síncrono em processo (`internal/eventos`). As políticas ("sempre que X, então Y") são handlers assinados em `cmd/server/main.go` (`service.AssinarPoliticas`): a falha de um handler fica no log e não desfaz a operação.
+Os eventos pivotais do Event Storming existem no código como tipos de `internal/domain` (`domain.Evento`: `Nome()` com o nome desta seção e `OcorridoEm()`). As raízes dos agregados registram os eventos enquanto executam os comandos (`domain.Registrador`, embutido em `OrdemServico` e em `Peca`); o serviço os publica **depois do commit** da transação pelo despachante síncrono em processo (`internal/eventos`). As políticas ("sempre que X, então Y") são handlers assinados na raiz de composição, `internal/app` (`service.AssinarPoliticas`): a falha de um handler fica no log e não desfaz a operação.
 
 Todo evento da OS deixa uma linha em `historico_status_os` (status anterior, novo, observação, usuário e data), que aparece no campo `historico` da OS: quando é mudança de status, a linha traz o status anterior e o novo; quando não é (decisão do cliente sobre orçamento ou reparo, reparo identificado), a linha tem `status_anterior = status_novo` e a observação com o nome do evento. Os eventos de estoque não entram no histórico da OS: a evidência deles é a tabela `movimentos_estoque`.
 

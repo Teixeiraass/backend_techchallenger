@@ -14,7 +14,7 @@ import (
 )
 
 // Políticas do event storming que reagem a eventos ("sempre que X, então Y").
-// São handlers assinados no despachante em cmd/server/main.go; rodam depois
+// São handlers assinados no despachante em internal/app; rodam depois
 // do commit da transação que gerou o evento, e a falha de um handler não
 // desfaz a operação.
 //

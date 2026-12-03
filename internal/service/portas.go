@@ -11,9 +11,9 @@ import (
 	"github.com/google/uuid"
 )
 
-// Portas da camada de aplicação. Os comandos da OS e do estoque só conhecem
-// estas interfaces; a implementação com sqlc fica em internal/repository e é
-// injetada em cmd/server/main.go (e em handler.NewServer).
+// Portas da camada de aplicação. Os casos de uso só conhecem estas
+// interfaces; a implementação com sqlc fica em internal/repository e é
+// injetada na raiz de composição (internal/app).
 
 // UnidadeDeTrabalho abre uma transação e entrega os repositórios ligados a
 // ela. Tudo o que fn grava é confirmado junto ou desfeito junto.
