@@ -17,6 +17,8 @@ var (
 	ErrVeiculoNaoEncontrado   = domain.NewNotFoundError("VEICULO_NAO_ENCONTRADO", "veículo não encontrado")
 	ErrPlacaDuplicada         = domain.NewConflictError("PLACA_DUPLICADA", "já existe um veículo com esta placa")
 	ErrVeiculoEmUso           = domain.NewConflictError("VEICULO_EM_USO", "o veículo possui ordens de serviço e não pode ser removido")
+	ErrClienteDivergente      = domain.NewValidationError("CLIENTE_DIVERGENTE", "o documento informado é diferente do documento nos dados do cliente")
+	ErrVeiculoDivergente      = domain.NewValidationError("VEICULO_DIVERGENTE", "a placa informada é diferente da placa nos dados do veículo")
 	ErrVeiculoDeOutroCliente  = domain.NewConflictError("VEICULO_DE_OUTRO_CLIENTE", "o veículo informado não pertence ao cliente")
 	ErrServicoNaoEncontrado   = domain.NewNotFoundError("SERVICO_NAO_ENCONTRADO", "serviço não encontrado")
 	ErrServicoDuplicado       = domain.NewConflictError("SERVICO_DUPLICADO", "já existe um serviço com este nome")

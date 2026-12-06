@@ -28,6 +28,10 @@ type Repositorios interface {
 	OrdemServico() ordemservico.Repositorio
 	Pecas() estoque.Repositorio
 	Catalogo() Catalogo
+	// Clientes e Veiculos permitem cadastrar, na transação da OS, o cliente
+	// e o veículo que chegam com os dados completos na abertura.
+	Clientes() ClienteRepositorio
+	Veiculos() VeiculoRepositorio
 }
 
 // Publicador entrega os eventos de domínio às políticas assinadas. Os

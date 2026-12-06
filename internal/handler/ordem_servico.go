@@ -9,7 +9,9 @@ import (
 
 // AbrirOrdemServico godoc
 // @Summary      Abrir ordem de serviço
-// @Description  Identifica o cliente pelo CPF/CNPJ e o veículo pela placa (que precisa pertencer ao cliente). Serviços e peças são opcionais na abertura; o orçamento é calculado automaticamente. A OS nasce com status RECEBIDA.
+// @Description  Recebe o cliente, o veículo, os serviços e as peças e devolve a OS criada, com a identificação única dela em `uuid`.
+// @Description  Cliente e veículo podem ser apontados por `documento` (CPF/CNPJ) e `placa`, quando já estão cadastrados, ou vir com os dados completos em `cliente` e `veiculo`. Com os dados completos, quem ainda não existe é cadastrado na mesma transação da OS; quem já existe é reaproveitado e o cadastro não é alterado. O veículo precisa pertencer ao cliente.
+// @Description  Serviços e peças são opcionais na abertura; o orçamento é calculado automaticamente. A OS nasce com status RECEBIDA.
 // @Tags         ordens-servico
 // @Accept       json
 // @Produce      json

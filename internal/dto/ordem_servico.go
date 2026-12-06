@@ -18,14 +18,55 @@ type ItemPecaRequest struct {
 	Quantidade int32     `json:"quantidade" binding:"required,min=1" example:"1"`
 }
 
+// AbrirOrdemServicoRequest abre a OS de duas formas: apontando um cliente e
+// um veículo já cadastrados (documento e placa) ou mandando os dados
+// completos em cliente e veiculo. Com os dados completos, quem ainda não
+// existe é cadastrado na mesma transação da OS; quem já existe é reaproveitado
+// e o cadastro não é alterado.
 type AbrirOrdemServicoRequest struct {
-	// CPF ou CNPJ do cliente já cadastrado (com ou sem pontuação).
-	Documento string `json:"documento" binding:"required" example:"52998224725"`
-	// Placa de um veículo do cliente.
-	Placa             string               `json:"placa" binding:"required" example:"ABC1D23"`
+	// CPF ou CNPJ de um cliente já cadastrado (com ou sem pontuação). Dispensável quando `cliente` é informado.
+	Documento string `json:"documento" binding:"required_without=Cliente" example:"52998224725"`
+	// Placa de um veículo já cadastrado do cliente. Dispensável quando `veiculo` é informado.
+	Placa string `json:"placa" binding:"required_without=Veiculo" example:"ABC1D23"`
+	// Dados do cliente: cadastra se o CPF/CNPJ ainda não existir.
+	Cliente *ClienteDaOSRequest `json:"cliente,omitempty" binding:"omitempty"`
+	// Dados do veículo: cadastra para o cliente se a placa ainda não existir.
+	Veiculo           *VeiculoDaOSRequest  `json:"veiculo,omitempty" binding:"omitempty"`
 	DescricaoProblema string               `json:"descricao_problema" example:"Barulho ao frear"`
 	Servicos          []ItemServicoRequest `json:"servicos" binding:"omitempty,dive"`
 	Pecas             []ItemPecaRequest    `json:"pecas" binding:"omitempty,dive"`
+}
+
+// DocumentoDoCliente devolve o CPF/CNPJ informado, venha ele solto ou dentro
+// dos dados do cliente.
+func (r AbrirOrdemServicoRequest) DocumentoDoCliente() string {
+	if r.Cliente != nil {
+		return r.Cliente.Documento
+	}
+	return r.Documento
+}
+
+// PlacaDoVeiculo devolve a placa informada, venha ela solta ou dentro dos
+// dados do veículo.
+func (r AbrirOrdemServicoRequest) PlacaDoVeiculo() string {
+	if r.Veiculo != nil {
+		return r.Veiculo.Placa
+	}
+	return r.Placa
+}
+
+type ClienteDaOSRequest struct {
+	Nome      string `json:"nome" binding:"required,max=150" example:"Maria Silva"`
+	Documento string `json:"documento" binding:"required,max=18" example:"529.982.247-25"`
+	Email     string `json:"email" binding:"required,email,max=150" example:"maria@email.com"`
+	Telefone  string `json:"telefone" binding:"max=20" example:"11999990000"`
+}
+
+type VeiculoDaOSRequest struct {
+	Placa  string `json:"placa" binding:"required,max=8" example:"ABC1D23"`
+	Marca  string `json:"marca" binding:"required,max=60" example:"Volkswagen"`
+	Modelo string `json:"modelo" binding:"required,max=80" example:"Gol"`
+	Ano    int32  `json:"ano" binding:"required" example:"2019"`
 }
 
 type EnviarOrcamentoRequest struct {

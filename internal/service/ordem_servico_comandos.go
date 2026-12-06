@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/cliente"
@@ -11,6 +12,7 @@ import (
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/ordemservico"
 	"github.com/Teixeiraass/backend_techchallenger/internal/domain/veiculo"
 	"github.com/Teixeiraass/backend_techchallenger/internal/dto"
+	"github.com/Teixeiraass/backend_techchallenger/internal/readmodel"
 	"github.com/google/uuid"
 )
 
@@ -22,12 +24,12 @@ import (
 // Abertura e itens
 // ---------------------------------------------------------------------------
 
+// AbrirOrdemServico recebe o cliente, o veículo, os serviços e as peças e
+// devolve a OS criada, com a identificação única dela. Cliente e veículo
+// podem ser apontados (documento e placa) ou vir com os dados completos; neste
+// caso, quem ainda não existe é cadastrado na mesma transação da OS.
 func (s *ordemServicoService) AbrirOrdemServico(ctx context.Context, req dto.AbrirOrdemServicoRequest, usuarioID int64) (*dto.OrdemServicoResponse, error) {
-	documento, err := cliente.NovoDocumento(req.Documento)
-	if err != nil {
-		return nil, err
-	}
-	placa, err := veiculo.NovaPlaca(req.Placa)
+	documento, placa, err := identificarClienteEVeiculo(req)
 	if err != nil {
 		return nil, err
 	}
@@ -35,16 +37,13 @@ func (s *ordemServicoService) AbrirOrdemServico(ctx context.Context, req dto.Abr
 	var osUUID uuid.UUID
 	var os ordemservico.OrdemServico
 	err = s.uow.Executar(ctx, func(r Repositorios) error {
-		dono, err := r.Catalogo().ClientePorDocumento(ctx, documento.Numero())
+		dono, err := clienteDaOS(ctx, r, documento, req.Cliente)
 		if err != nil {
 			return err
 		}
-		v, err := r.Catalogo().VeiculoPorPlaca(ctx, placa.String())
+		v, err := s.veiculoDaOS(ctx, r, placa, dono, req.Veiculo)
 		if err != nil {
 			return err
-		}
-		if v.ClienteID != dono.ID {
-			return ErrVeiculoDeOutroCliente
 		}
 
 		os = ordemservico.Nova(dono.ID, v.ID, req.DescricaoProblema)
@@ -79,6 +78,73 @@ func (s *ordemServicoService) AbrirOrdemServico(ctx context.Context, req dto.Abr
 	s.publicar(ctx, &os, nil)
 
 	return s.BuscarOrdemServico(ctx, osUUID)
+}
+
+// identificarClienteEVeiculo valida o CPF/CNPJ e a placa da abertura. Se o
+// documento ou a placa vierem soltos e também dentro dos dados completos, os
+// dois precisam ser os mesmos.
+func identificarClienteEVeiculo(req dto.AbrirOrdemServicoRequest) (cliente.Documento, veiculo.Placa, error) {
+	documento, err := cliente.NovoDocumento(req.DocumentoDoCliente())
+	if err != nil {
+		return cliente.Documento{}, veiculo.Placa{}, err
+	}
+	if req.Cliente != nil && req.Documento != "" && cliente.Normalizar(req.Documento) != documento.Numero() {
+		return cliente.Documento{}, veiculo.Placa{}, ErrClienteDivergente
+	}
+
+	placa, err := veiculo.NovaPlaca(req.PlacaDoVeiculo())
+	if err != nil {
+		return cliente.Documento{}, veiculo.Placa{}, err
+	}
+	if req.Veiculo != nil && req.Placa != "" {
+		solta, err := veiculo.NovaPlaca(req.Placa)
+		if err != nil || solta != placa {
+			return cliente.Documento{}, veiculo.Placa{}, ErrVeiculoDivergente
+		}
+	}
+	return documento, placa, nil
+}
+
+// clienteDaOS acha o cliente pelo documento. Se ele não existe e a abertura
+// trouxe os dados completos, cadastra; um cliente já cadastrado é
+// reaproveitado como está.
+func clienteDaOS(ctx context.Context, r Repositorios, documento cliente.Documento, dados *dto.ClienteDaOSRequest) (readmodel.Cliente, error) {
+	dono, err := r.Catalogo().ClientePorDocumento(ctx, documento.Numero())
+	if dados == nil || !errors.Is(err, ErrClienteNaoEncontrado) {
+		return dono, err
+	}
+	return r.Clientes().Criar(ctx, NovoCliente{
+		Nome:          strings.TrimSpace(dados.Nome),
+		Documento:     documento.Numero(),
+		TipoDocumento: string(documento.Tipo()),
+		Email:         dados.Email,
+		Telefone:      dados.Telefone,
+	})
+}
+
+// veiculoDaOS acha o veículo pela placa e confere se é do cliente. Se ele não
+// existe e a abertura trouxe os dados completos, cadastra para o cliente.
+func (s *ordemServicoService) veiculoDaOS(ctx context.Context, r Repositorios, placa veiculo.Placa, dono readmodel.Cliente, dados *dto.VeiculoDaOSRequest) (readmodel.Veiculo, error) {
+	v, err := r.Catalogo().VeiculoPorPlaca(ctx, placa.String())
+	if err == nil {
+		if v.ClienteID != dono.ID {
+			return readmodel.Veiculo{}, ErrVeiculoDeOutroCliente
+		}
+		return v, nil
+	}
+	if dados == nil || !errors.Is(err, ErrVeiculoNaoEncontrado) {
+		return readmodel.Veiculo{}, err
+	}
+	if err := veiculo.ValidarAno(dados.Ano, s.now()); err != nil {
+		return readmodel.Veiculo{}, err
+	}
+	return r.Veiculos().Criar(ctx, NovoVeiculo{
+		ClienteID: dono.ID,
+		Placa:     placa.String(),
+		Marca:     strings.TrimSpace(dados.Marca),
+		Modelo:    strings.TrimSpace(dados.Modelo),
+		Ano:       dados.Ano,
+	})
 }
 
 func (s *ordemServicoService) AdicionarServico(ctx context.Context, osUUID uuid.UUID, req dto.ItemServicoRequest) (*dto.OrdemServicoResponse, error) {

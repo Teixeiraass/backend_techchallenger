@@ -42,3 +42,9 @@ func (r repositorios) OrdemServico() ordemservico.Repositorio {
 }
 func (r repositorios) Pecas() estoque.Repositorio { return &PecaRepositorio{q: r.q} }
 func (r repositorios) Catalogo() service.Catalogo { return &Catalogo{q: r.q} }
+func (r repositorios) Clientes() service.ClienteRepositorio {
+	return NewClienteRepositorio(r.q)
+}
+func (r repositorios) Veiculos() service.VeiculoRepositorio {
+	return NewVeiculoRepositorio(r.q)
+}

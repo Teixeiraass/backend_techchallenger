@@ -105,6 +105,20 @@ func (mr *MockRepositoriosMockRecorder) Catalogo() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Catalogo", reflect.TypeOf((*MockRepositorios)(nil).Catalogo))
 }
 
+// Clientes mocks base method.
+func (m *MockRepositorios) Clientes() service.ClienteRepositorio {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Clientes")
+	ret0, _ := ret[0].(service.ClienteRepositorio)
+	return ret0
+}
+
+// Clientes indicates an expected call of Clientes.
+func (mr *MockRepositoriosMockRecorder) Clientes() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Clientes", reflect.TypeOf((*MockRepositorios)(nil).Clientes))
+}
+
 // OrdemServico mocks base method.
 func (m *MockRepositorios) OrdemServico() ordemservico.Repositorio {
 	m.ctrl.T.Helper()
@@ -131,6 +145,20 @@ func (m *MockRepositorios) Pecas() estoque.Repositorio {
 func (mr *MockRepositoriosMockRecorder) Pecas() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Pecas", reflect.TypeOf((*MockRepositorios)(nil).Pecas))
+}
+
+// Veiculos mocks base method.
+func (m *MockRepositorios) Veiculos() service.VeiculoRepositorio {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Veiculos")
+	ret0, _ := ret[0].(service.VeiculoRepositorio)
+	return ret0
+}
+
+// Veiculos indicates an expected call of Veiculos.
+func (mr *MockRepositoriosMockRecorder) Veiculos() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Veiculos", reflect.TypeOf((*MockRepositorios)(nil).Veiculos))
 }
 
 // MockPublicador is a mock of Publicador interface.

@@ -62,8 +62,12 @@ type fxApp struct {
 	osRepo   *mockrepo.MockOrdemServicoRepositorio
 	pecas    *mockrepo.MockPecaRepositorio
 	catalogo *mockrepo.MockCatalogo
-	eventos  *fxPublicador
-	svc      service.OrdemServicoService
+	// clientesTx e veiculosTx são os repositórios de cadastro entregues
+	// dentro da transação (abertura de OS com os dados completos).
+	clientesTx *mockrepo.MockClienteRepositorio
+	veiculosTx *mockrepo.MockVeiculoRepositorio
+	eventos    *fxPublicador
+	svc        service.OrdemServicoService
 
 	cliente readmodel.Cliente
 	veiculo readmodel.Veiculo
@@ -74,12 +78,14 @@ type fxApp struct {
 func novaApp(t *testing.T) *fxApp {
 	ctrl := gomock.NewController(t)
 	a := &fxApp{
-		uow:      mockrepo.NewMockUnidadeDeTrabalho(ctrl),
-		repos:    mockrepo.NewMockRepositorios(ctrl),
-		osRepo:   mockrepo.NewMockOrdemServicoRepositorio(ctrl),
-		pecas:    mockrepo.NewMockPecaRepositorio(ctrl),
-		catalogo: mockrepo.NewMockCatalogo(ctrl),
-		eventos:  &fxPublicador{},
+		uow:        mockrepo.NewMockUnidadeDeTrabalho(ctrl),
+		repos:      mockrepo.NewMockRepositorios(ctrl),
+		osRepo:     mockrepo.NewMockOrdemServicoRepositorio(ctrl),
+		pecas:      mockrepo.NewMockPecaRepositorio(ctrl),
+		catalogo:   mockrepo.NewMockCatalogo(ctrl),
+		clientesTx: mockrepo.NewMockClienteRepositorio(ctrl),
+		veiculosTx: mockrepo.NewMockVeiculoRepositorio(ctrl),
+		eventos:    &fxPublicador{},
 	}
 	a.cliente = readmodel.Cliente{ID: util.RandomInt(1, 1000), UUID: uuid.New(), Nome: util.RandomName(), Documento: util.RandomCPF(), TipoDocumento: "CPF", Email: util.RandomEmail()}
 	a.veiculo = readmodel.Veiculo{ID: util.RandomInt(1, 1000), UUID: uuid.New(), ClienteID: a.cliente.ID, ClienteUUID: a.cliente.UUID, Placa: util.RandomPlaca(), Marca: "Fiat", Modelo: "Uno", Ano: 2020}
@@ -87,6 +93,8 @@ func novaApp(t *testing.T) *fxApp {
 	a.repos.EXPECT().OrdemServico().AnyTimes().Return(a.osRepo)
 	a.repos.EXPECT().Pecas().AnyTimes().Return(a.pecas)
 	a.repos.EXPECT().Catalogo().AnyTimes().Return(a.catalogo)
+	a.repos.EXPECT().Clientes().AnyTimes().Return(a.clientesTx)
+	a.repos.EXPECT().Veiculos().AnyTimes().Return(a.veiculosTx)
 	a.uow.EXPECT().Leitura().AnyTimes().Return(a.repos)
 	a.uow.EXPECT().Executar(gomock.Any(), gomock.Any()).AnyTimes().
 		DoAndReturn(func(_ context.Context, fn func(service.Repositorios) error) error {
