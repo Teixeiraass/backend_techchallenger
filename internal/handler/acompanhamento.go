@@ -175,3 +175,40 @@ func (server *Server) decidirReparoAdicional(ctx *gin.Context, autorizar bool) {
 	}
 	ctx.JSON(http.StatusOK, os)
 }
+
+// NotificarDecisaoOrcamento godoc
+// @Summary      Webhook: aprovação ou recusa do orçamento
+// @Description  Recebe de um sistema externo (portal do cliente, e-mail, mensageria) a decisão do cliente sobre o orçamento. Não usa token de usuário: a chamada é autenticada pela chave de integração no cabeçalho `X-Webhook-Token` (configuração `WEBHOOK_ORCAMENTO_TOKEN`).
+// @Description  `APROVADO` registra a aprovação e inicia a execução, baixando o estoque (se faltar peça, o campo "aviso" explica que a execução aguarda reposição). `RECUSADO` devolve a OS para Em diagnóstico. A aprovação é idempotente: reenviar a mesma notificação devolve 200 com o estado atual.
+// @Tags         webhooks
+// @Accept       json
+// @Produce      json
+// @Security     WebhookToken
+// @Param        uuid    path string                          true "UUID da OS"
+// @Param        request body dto.NotificacaoOrcamentoRequest true "Decisão do cliente"
+// @Success      200 {object} dto.OrdemServicoResponse
+// @Failure      400 {object} ErrorResponse
+// @Failure      401 {object} ErrorResponse
+// @Failure      404 {object} ErrorResponse
+// @Failure      409 {object} ErrorResponse
+// @Failure      503 {object} ErrorResponse
+// @Router       /webhooks/ordens-servico/{uuid}/orcamento [post]
+func (server *Server) NotificarDecisaoOrcamento(ctx *gin.Context) {
+	osUUID, ok := uuidParam(ctx, "uuid")
+	if !ok {
+		return
+	}
+
+	var req dto.NotificacaoOrcamentoRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		bindError(ctx, err)
+		return
+	}
+
+	os, err := server.OrdemServicoService.RegistrarDecisaoOrcamento(ctx, osUUID, req)
+	if err != nil {
+		handleError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, os)
+}

@@ -31,7 +31,9 @@ type Servicos struct {
 	OrdemServico service.OrdemServicoService
 }
 
-func NewServer(tokenMaker token.Maker, servicos Servicos) *Server {
+// NewServer recebe os casos de uso e o que autentica as chamadas: o token
+// dos usuários internos e a chave de integração dos webhooks.
+func NewServer(tokenMaker token.Maker, chaveDeIntegracao string, servicos Servicos) *Server {
 	server := &Server{
 		tokenMaker:          tokenMaker,
 		UsuarioService:      servicos.Usuario,
@@ -41,7 +43,11 @@ func NewServer(tokenMaker token.Maker, servicos Servicos) *Server {
 		PecaService:         servicos.Peca,
 		OrdemServicoService: servicos.OrdemServico,
 	}
-	server.router = routes.Setup(tokenMaker, servicos.Usuario, server)
+	server.router = routes.Setup(routes.Acesso{
+		TokenMaker:        tokenMaker,
+		Usuarios:          servicos.Usuario,
+		ChaveDeIntegracao: chaveDeIntegracao,
+	}, server)
 	return server
 }
 

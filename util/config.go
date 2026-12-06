@@ -18,6 +18,10 @@ type Config struct {
 	AccessTokenDuration  time.Duration `mapstructure:"ACCESS_TOKEN_DURATION"`
 	RefreshTokenDuration time.Duration `mapstructure:"REFRESH_TOKEN_DURATION"`
 	AdminNotificationTo  string        `mapstructure:"ADMIN_NOTIFICATION_TO"`
+	// WebhookOrcamentoToken é a chave que o sistema externo manda no
+	// cabeçalho X-Webhook-Token ao notificar a decisão do orçamento. Vazia,
+	// o webhook fica desligado.
+	WebhookOrcamentoToken string `mapstructure:"WEBHOOK_ORCAMENTO_TOKEN"`
 }
 
 func LoadConfig(path string) (config Config, err error) {
@@ -45,6 +49,7 @@ func LoadConfig(path string) (config Config, err error) {
 		"ACCESS_TOKEN_DURATION",
 		"REFRESH_TOKEN_DURATION",
 		"ADMIN_NOTIFICATION_TO",
+		"WEBHOOK_ORCAMENTO_TOKEN",
 	} {
 		if err := viper.BindEnv(key); err != nil {
 			return config, err

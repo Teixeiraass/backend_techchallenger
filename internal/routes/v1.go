@@ -2,19 +2,19 @@ package routes
 
 import (
 	"github.com/Teixeiraass/backend_techchallenger/internal/middleware"
-	"github.com/Teixeiraass/backend_techchallenger/token"
 	"github.com/gin-gonic/gin"
 )
 
-func registerV1Routes(router *gin.Engine, tokenMaker token.Maker, usuarios middleware.LeitorDeUsuarios, handlers Handlers) {
+func registerV1Routes(router *gin.Engine, acesso Acesso, handlers Handlers) {
 	v1 := router.Group(V1Prefix)
 
 	registerHelperRoutes(v1, handlers)
 	registerUsuarioRoutes(v1, handlers)
 	registerAcompanhamentoRoutes(v1, handlers)
+	registerWebhookRoutes(v1, acesso.ChaveDeIntegracao, handlers)
 
 	authRoutes := v1.Group("/")
-	authRoutes.Use(middleware.Auth(tokenMaker, usuarios))
+	authRoutes.Use(middleware.Auth(acesso.TokenMaker, acesso.Usuarios))
 	registerAuthUsuarioRoutes(authRoutes, handlers)
 	registerClienteRoutes(authRoutes, handlers)
 	registerVeiculoRoutes(authRoutes, handlers)

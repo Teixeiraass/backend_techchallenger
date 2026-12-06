@@ -33,6 +33,9 @@ type OrdemServicoService interface {
 	EnviarOrcamento(ctx context.Context, osUUID uuid.UUID, req dto.EnviarOrcamentoRequest, usuarioID int64) (*dto.OrdemServicoResponse, error)
 	AprovarOrcamento(ctx context.Context, osUUID uuid.UUID, documento string) (*dto.OrdemServicoResponse, error)
 	RejeitarOrcamento(ctx context.Context, osUUID uuid.UUID, documento string) (*dto.OrdemServicoResponse, error)
+	// RegistrarDecisaoOrcamento recebe a decisão do cliente notificada por um
+	// sistema externo já autenticado (webhook).
+	RegistrarDecisaoOrcamento(ctx context.Context, osUUID uuid.UUID, req dto.NotificacaoOrcamentoRequest) (*dto.OrdemServicoResponse, error)
 	IniciarExecucao(ctx context.Context, osUUID uuid.UUID, usuarioID int64) (*dto.OrdemServicoResponse, error)
 	FinalizarOrdemServico(ctx context.Context, osUUID uuid.UUID, usuarioID int64) (*dto.OrdemServicoResponse, error)
 	EntregarVeiculo(ctx context.Context, osUUID uuid.UUID, usuarioID int64) (*dto.OrdemServicoResponse, error)

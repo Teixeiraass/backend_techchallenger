@@ -247,6 +247,47 @@ func (s *ordemServicoService) EnviarOrcamento(ctx context.Context, osUUID uuid.U
 //   - OS já Em execução ou além: devolve o estado atual com o aviso
 //     "Orçamento já aprovado".
 func (s *ordemServicoService) AprovarOrcamento(ctx context.Context, osUUID uuid.UUID, documento string) (*dto.OrdemServicoResponse, error) {
+	return s.aprovarOrcamento(ctx, osUUID, titularDaOS(documento), "Orçamento aprovado pelo cliente")
+}
+
+func (s *ordemServicoService) RejeitarOrcamento(ctx context.Context, osUUID uuid.UUID, documento string) (*dto.OrdemServicoResponse, error) {
+	return s.rejeitarOrcamento(ctx, osUUID, titularDaOS(documento), "Orçamento rejeitado pelo cliente")
+}
+
+// RegistrarDecisaoOrcamento aplica a aprovação ou a recusa notificada por um
+// sistema externo. Quem chama já foi autenticado pela chave de integração,
+// então não há conferência de CPF/CNPJ; as regras do orçamento são as mesmas
+// das rotas do cliente (inclusive a aprovação repetida, que é idempotente).
+func (s *ordemServicoService) RegistrarDecisaoOrcamento(ctx context.Context, osUUID uuid.UUID, req dto.NotificacaoOrcamentoRequest) (*dto.OrdemServicoResponse, error) {
+	origem := strings.TrimSpace(req.Origem)
+	if origem == "" {
+		origem = "sistema externo"
+	}
+	if req.Decisao == dto.DecisaoOrcamentoAprovado {
+		return s.aprovarOrcamento(ctx, osUUID, semConferencia, "Orçamento aprovado pelo cliente, notificado por "+origem)
+	}
+	return s.rejeitarOrcamento(ctx, osUUID, semConferencia, "Orçamento rejeitado pelo cliente, notificado por "+origem)
+}
+
+// conferencia valida quem está decidindo o orçamento antes de a decisão ser
+// aplicada à OS.
+type conferencia func(ctx context.Context, r Repositorios, os *ordemservico.OrdemServico) error
+
+// titularDaOS exige o CPF/CNPJ do dono da OS (rotas públicas do cliente).
+func titularDaOS(documento string) conferencia {
+	return func(ctx context.Context, r Repositorios, os *ordemservico.OrdemServico) error {
+		return validarTitular(ctx, r.Catalogo(), os.ClienteID, documento)
+	}
+}
+
+// semConferencia vale para quem já chegou autenticado (webhook).
+func semConferencia(context.Context, Repositorios, *ordemservico.OrdemServico) error { return nil }
+
+// aprovarOrcamento registra a aprovação e, na sequência, inicia a execução
+// (política "ao aprovar o orçamento, iniciar a execução"). Repetir a
+// aprovação não grava nada de novo; se a execução ainda não começou por falta
+// de peça, tenta de novo.
+func (s *ordemServicoService) aprovarOrcamento(ctx context.Context, osUUID uuid.UUID, conferir conferencia, observacao string) (*dto.OrdemServicoResponse, error) {
 	var jaAprovada bool
 	var statusAtual ordemservico.Status
 	var os *ordemservico.OrdemServico
@@ -256,7 +297,7 @@ func (s *ordemServicoService) AprovarOrcamento(ctx context.Context, osUUID uuid.
 		if err != nil {
 			return err
 		}
-		if err := validarTitular(ctx, r.Catalogo(), os.ClienteID, documento); err != nil {
+		if err := conferir(ctx, r, os); err != nil {
 			return err
 		}
 
@@ -269,7 +310,7 @@ func (s *ordemServicoService) AprovarOrcamento(ctx context.Context, osUUID uuid.
 			// Nada mudou: não grava estado nem histórico de novo.
 			return nil
 		}
-		os.AnotarHistorico(0, "Orçamento aprovado pelo cliente")
+		os.AnotarHistorico(0, observacao)
 		return r.OrdemServico().Salvar(ctx, os)
 	})
 	if err != nil {
@@ -298,15 +339,15 @@ func (s *ordemServicoService) AprovarOrcamento(ctx context.Context, osUUID uuid.
 	return response, err
 }
 
-func (s *ordemServicoService) RejeitarOrcamento(ctx context.Context, osUUID uuid.UUID, documento string) (*dto.OrdemServicoResponse, error) {
+func (s *ordemServicoService) rejeitarOrcamento(ctx context.Context, osUUID uuid.UUID, conferir conferencia, observacao string) (*dto.OrdemServicoResponse, error) {
 	return s.executar(ctx, osUUID, func(r Repositorios, os *ordemservico.OrdemServico) error {
-		if err := validarTitular(ctx, r.Catalogo(), os.ClienteID, documento); err != nil {
+		if err := conferir(ctx, r, os); err != nil {
 			return err
 		}
 		if err := os.RejeitarOrcamento(s.now()); err != nil {
 			return err
 		}
-		os.AnotarHistorico(0, "Orçamento rejeitado pelo cliente")
+		os.AnotarHistorico(0, observacao)
 		return nil
 	})
 }

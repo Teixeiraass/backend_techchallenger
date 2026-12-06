@@ -33,7 +33,7 @@ func NovoServidor(config util.Config, store db.Store, despachante *eventos.Despa
 	politicas := service.NovasPoliticas(uow.Leitura().Catalogo(), remetente, config)
 	service.AssinarPoliticas(despachante, politicas)
 
-	return handler.NewServer(tokenMaker, servicos), nil
+	return handler.NewServer(tokenMaker, config.WebhookOrcamentoToken, servicos), nil
 }
 
 // MontarServicos cria os casos de uso sobre os adaptadores sqlc. Os comandos

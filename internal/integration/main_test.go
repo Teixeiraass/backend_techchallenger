@@ -19,6 +19,9 @@ import (
 	_ "github.com/lib/pq"
 )
 
+// chaveWebhook é a chave de integração usada pelos testes do webhook.
+const chaveWebhook = "chave-integracao-de-teste"
+
 var (
 	testRouter      *gin.Engine
 	testDespachante *eventos.Despachante
@@ -41,6 +44,8 @@ func TestMain(m *testing.M) {
 	if config.TokenSymmetricKey == "" {
 		config.TokenSymmetricKey = util.RandomString(32)
 	}
+
+	config.WebhookOrcamentoToken = chaveWebhook
 
 	conn, err := sql.Open(config.DBDriver, config.DBSource)
 	if err != nil {

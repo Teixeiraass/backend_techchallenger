@@ -27,6 +27,10 @@ import (
 // @in              header
 // @name            Authorization
 // @description     Informe: Bearer {access_token}
+// @securityDefinitions.apikey WebhookToken
+// @in              header
+// @name            X-Webhook-Token
+// @description     Chave de integração dos sistemas externos (WEBHOOK_ORCAMENTO_TOKEN)
 func main() {
 	config, err := util.LoadConfig(".")
 	if err != nil {

@@ -8,11 +8,19 @@ import (
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
-func Setup(tokenMaker token.Maker, usuarios middleware.LeitorDeUsuarios, handlers Handlers) *gin.Engine {
+// Acesso reúne o que as rotas precisam para autenticar quem chama: o token
+// Bearer dos usuários internos e a chave dos sistemas externos (webhooks).
+type Acesso struct {
+	TokenMaker        token.Maker
+	Usuarios          middleware.LeitorDeUsuarios
+	ChaveDeIntegracao string
+}
+
+func Setup(acesso Acesso, handlers Handlers) *gin.Engine {
 	router := gin.Default()
 
 	registerSwaggerRoutes(router)
-	registerV1Routes(router, tokenMaker, usuarios, handlers)
+	registerV1Routes(router, acesso, handlers)
 
 	return router
 }

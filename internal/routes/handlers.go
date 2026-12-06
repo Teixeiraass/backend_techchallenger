@@ -9,4 +9,5 @@ type Handlers interface {
 	PecaHandler
 	OrdemServicoHandler
 	AcompanhamentoHandler
+	WebhookHandler
 }

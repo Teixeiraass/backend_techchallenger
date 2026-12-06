@@ -79,6 +79,21 @@ type DecisaoClienteRequest struct {
 	Documento string `json:"documento" binding:"required" example:"52998224725"`
 }
 
+// Decisões que um sistema externo pode notificar sobre o orçamento.
+const (
+	DecisaoOrcamentoAprovado = "APROVADO"
+	DecisaoOrcamentoRecusado = "RECUSADO"
+)
+
+// NotificacaoOrcamentoRequest é o corpo do webhook de aprovação: o sistema
+// externo (portal do cliente, e-mail, mensageria) avisa o que o cliente
+// decidiu sobre o orçamento.
+type NotificacaoOrcamentoRequest struct {
+	Decisao string `json:"decisao" binding:"required,oneof=APROVADO RECUSADO" example:"APROVADO" enums:"APROVADO,RECUSADO"`
+	// Quem está notificando; fica registrado no histórico da OS.
+	Origem string `json:"origem" binding:"max=60" example:"portal-do-cliente"`
+}
+
 type RegistrarReparoAdicionalRequest struct {
 	Descricao string               `json:"descricao" binding:"required" example:"Disco de freio empenado"`
 	Servicos  []ItemServicoRequest `json:"servicos" binding:"omitempty,dive"`

@@ -33,6 +33,7 @@ services:
       - ACCESS_TOKEN_DURATION=15m
       - REFRESH_TOKEN_DURATION=24h
       - ADMIN_NOTIFICATION_TO=admin@oficina.com
+      - WEBHOOK_ORCAMENTO_TOKEN=${WEBHOOK_ORCAMENTO_TOKEN:-dev-only-webhook-token}
       - GIN_MODE=release
     depends_on:
       postgres:
