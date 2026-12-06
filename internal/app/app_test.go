@@ -85,3 +85,18 @@ func eventosDeEstoqueBaixo(t *testing.T) []domain.Evento {
 	require.NotEmpty(t, peca.Eventos())
 	return peca.Eventos()
 }
+
+func TestRemetenteDeEmail(t *testing.T) {
+	// Sem servidor configurado, os avisos só vão para o log.
+	semSMTP, err := app.RemetenteDeEmail(util.Config{})
+	require.NoError(t, err)
+	require.IsType(t, &notification.LogSender{}, semSMTP)
+
+	comSMTP, err := app.RemetenteDeEmail(util.Config{SMTPHost: "smtp.exemplo.com", SMTPPort: 587, EmailFrom: "Oficina <oficina@exemplo.com>"})
+	require.NoError(t, err)
+	require.IsType(t, &notification.SMTPSender{}, comSMTP)
+
+	// Configuração errada derruba a subida, em vez de falhar no primeiro e-mail.
+	_, err = app.RemetenteDeEmail(util.Config{SMTPHost: "smtp.exemplo.com", EmailFrom: "sem-arroba"})
+	require.Error(t, err)
+}

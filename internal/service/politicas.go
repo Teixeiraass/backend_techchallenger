@@ -35,11 +35,61 @@ func NovasPoliticas(catalogo Catalogo, sender notification.Sender, config util.C
 
 // AssinarPoliticas liga cada política ao evento que a dispara.
 func AssinarPoliticas(d *eventos.Despachante, p *Politicas) {
+	// Toda mudança de status da OS avisa o cliente por e-mail. Orçamento
+	// enviado e OS finalizada têm mensagem própria; as outras mudanças usam
+	// o aviso genérico de status.
+	for _, evento := range []string{
+		ordemservico.NomeOSRecebida,
+		ordemservico.NomeDiagnosticoIniciado,
+		ordemservico.NomeOrcamentoRejeitado,
+		ordemservico.NomeExecucaoIniciada,
+		ordemservico.NomeVeiculoEntregue,
+	} {
+		d.Assinar(evento, p.NotificarMudancaDeStatus)
+	}
 	d.Assinar(ordemservico.NomeOrcamentoEnviadoAoCliente, p.NotificarOrcamentoEnviado)
 	d.Assinar(ordemservico.NomeReparoAdicionalIdentificado, p.NotificarReparoIdentificado)
 	d.Assinar(ordemservico.NomeOSFinalizada, p.NotificarOSFinalizada)
 	d.Assinar(estoque.NomeEstoqueInsuficienteDetectado, p.PedirReposicaoFaltante)
 	d.Assinar(estoque.NomeEstoqueBaixoDetectado, p.PedirReposicaoEstoqueBaixo)
+}
+
+// NotificarMudancaDeStatus: sempre que a OS muda de status, o cliente recebe
+// um e-mail com a situação nova e o link de acompanhamento.
+func (p *Politicas) NotificarMudancaDeStatus(ctx context.Context, e domain.Evento) error {
+	mudanca, ok := mudancaDeStatus(e)
+	if !ok {
+		return nil
+	}
+	return p.notificarCliente(ctx, mudanca.os.ClienteID,
+		"Sua ordem de serviço agora está: "+mudanca.status.Descricao(),
+		fmt.Sprintf("%s\n\nSituação atual da ordem de serviço %s: %s.\nAcompanhe pelo link: /api/v1/ordens-servico/%s/andamento",
+			mudanca.texto, mudanca.os.OSUUID, mudanca.status.Descricao(), mudanca.os.OSUUID))
+}
+
+// mudanca descreve, para o e-mail, o status em que a OS entrou.
+type mudanca struct {
+	os     ordemservico.EventoOS
+	status ordemservico.Status
+	texto  string
+}
+
+// mudancaDeStatus traduz o evento de domínio no status em que a OS entrou.
+func mudancaDeStatus(e domain.Evento) (mudanca, bool) {
+	switch ev := e.(type) {
+	case ordemservico.OSRecebida:
+		return mudanca{ev.EventoOS, ordemservico.StatusRecebida, "Recebemos o seu veículo e abrimos a ordem de serviço."}, true
+	case ordemservico.DiagnosticoIniciado:
+		return mudanca{ev.EventoOS, ordemservico.StatusEmDiagnostico, "O mecânico começou o diagnóstico do seu veículo."}, true
+	case ordemservico.OrcamentoRejeitadoPeloCliente:
+		return mudanca{ev.EventoOS, ordemservico.StatusEmDiagnostico, "Registramos a recusa do orçamento. A oficina vai entrar em contato para combinar os próximos passos."}, true
+	case ordemservico.ExecucaoIniciada:
+		return mudanca{ev.EventoOS, ordemservico.StatusEmExecucao, "O serviço no seu veículo começou."}, true
+	case ordemservico.VeiculoEntregue:
+		return mudanca{ev.EventoOS, ordemservico.StatusEntregue, "O veículo foi entregue. Obrigado pela confiança."}, true
+	default:
+		return mudanca{}, false
+	}
 }
 
 // NotificarOrcamentoEnviado: ao enviar o orçamento, o cliente é avisado para
@@ -50,7 +100,7 @@ func (p *Politicas) NotificarOrcamentoEnviado(ctx context.Context, e domain.Even
 		return nil
 	}
 	return p.notificarCliente(ctx, ev.ClienteID, "Orçamento disponível para aprovação", fmt.Sprintf(
-		"O orçamento da sua ordem de serviço é de %s. Aprove ou rejeite pelo link de acompanhamento: /api/v1/ordens-servico/%s/andamento",
+		"Sua ordem de serviço agora está: Aguardando aprovação. O orçamento é de %s. Aprove ou rejeite pelo link de acompanhamento: /api/v1/ordens-servico/%s/andamento",
 		formatarDinheiro(ev.ValorTotalCentavos), ev.OSUUID,
 	))
 }
@@ -76,7 +126,7 @@ func (p *Politicas) NotificarOSFinalizada(ctx context.Context, e domain.Evento) 
 		return nil
 	}
 	return p.notificarCliente(ctx, ev.ClienteID, "Seu veículo está pronto",
-		fmt.Sprintf("A ordem de serviço %s foi finalizada. O veículo já pode ser retirado.", ev.OSUUID))
+		fmt.Sprintf("Sua ordem de serviço %s agora está: Finalizada. O veículo já pode ser retirado.", ev.OSUUID))
 }
 
 // PedirReposicaoFaltante: sem saldo para a OS, o administrador recebe o

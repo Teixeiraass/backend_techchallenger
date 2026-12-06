@@ -53,3 +53,19 @@ func MontarServicos(config util.Config, store db.Store, tokenMaker token.Maker, 
 	}
 	return servicos, uow
 }
+
+// RemetenteDeEmail escolhe o adaptador da porta notification.Sender: com
+// SMTP_HOST configurado os avisos saem por e-mail de verdade; sem ele, ficam
+// só registrados no log (desenvolvimento sem servidor de e-mail).
+func RemetenteDeEmail(config util.Config) (notification.Sender, error) {
+	if config.SMTPHost == "" {
+		return notification.NewLogSender(), nil
+	}
+	return notification.NewSMTPSender(notification.SMTPConfig{
+		Host:      config.SMTPHost,
+		Porta:     config.SMTPPort,
+		Usuario:   config.SMTPUsername,
+		Senha:     config.SMTPPassword,
+		Remetente: config.EmailFrom,
+	})
+}

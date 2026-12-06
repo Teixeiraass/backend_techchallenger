@@ -52,15 +52,68 @@ func TestPoliticasNotificamOCliente(t *testing.T) {
 		ordemservico.OrcamentoEnviadoAoCliente{EventoOS: eventoOS(1), ValorTotalCentavos: 15000},
 		ordemservico.ReparoAdicionalIdentificado{EventoOS: eventoOS(1), Descricao: "Disco empenado"},
 		ordemservico.OSFinalizada{EventoOS: eventoOS(1)},
-		ordemservico.VeiculoEntregue{EventoOS: eventoOS(1)}, // sem política
 	)
 	require.Len(t, f.sender.msgs, 3)
 	require.Equal(t, "maria@email.com", f.sender.msgs[0].To)
 	require.Equal(t, "Orçamento disponível para aprovação", f.sender.msgs[0].Subject)
 	require.Contains(t, f.sender.msgs[0].Body, "R$ 150,00")
+	require.Contains(t, f.sender.msgs[0].Body, "Aguardando aprovação")
 	require.Equal(t, "Reparo adicional aguardando autorização", f.sender.msgs[1].Subject)
 	require.Contains(t, f.sender.msgs[1].Body, "Disco empenado")
 	require.Equal(t, "Seu veículo está pronto", f.sender.msgs[2].Subject)
+	require.Contains(t, f.sender.msgs[2].Body, "Finalizada")
+}
+
+// Toda mudança de status da OS avisa o cliente por e-mail, com a situação
+// nova e o link de acompanhamento.
+func TestPoliticasAvisamCadaMudancaDeStatus(t *testing.T) {
+	os := eventoOS(1)
+	testCases := []struct {
+		evento  domain.Evento
+		assunto string
+	}{
+		{ordemservico.OSRecebida{EventoOS: os}, "Sua ordem de serviço agora está: Recebida"},
+		{ordemservico.DiagnosticoIniciado{EventoOS: os}, "Sua ordem de serviço agora está: Em diagnóstico"},
+		{ordemservico.OrcamentoRejeitadoPeloCliente{EventoOS: os}, "Sua ordem de serviço agora está: Em diagnóstico"},
+		{ordemservico.ExecucaoIniciada{EventoOS: os}, "Sua ordem de serviço agora está: Em execução"},
+		{ordemservico.VeiculoEntregue{EventoOS: os}, "Sua ordem de serviço agora está: Entregue"},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.evento.Nome(), func(t *testing.T) {
+			f := novasPoliticas(t)
+			f.catalogo.EXPECT().ClientePorID(gomock.Any(), int64(1)).Return(f.cliente, nil)
+
+			f.publicar(tc.evento)
+			require.Len(t, f.sender.msgs, 1)
+			require.Equal(t, "maria@email.com", f.sender.msgs[0].To)
+			require.Equal(t, tc.assunto, f.sender.msgs[0].Subject)
+			require.Contains(t, f.sender.msgs[0].Body, os.OSUUID.String())
+			require.Contains(t, f.sender.msgs[0].Body, "/api/v1/ordens-servico/"+os.OSUUID.String()+"/andamento")
+		})
+	}
+}
+
+// A aprovação do orçamento não muda o status sozinha (quem muda é o início
+// da execução, logo em seguida): o cliente não recebe dois e-mails seguidos.
+func TestPoliticasNaoDuplicamAvisoNaAprovacao(t *testing.T) {
+	f := novasPoliticas(t)
+	f.catalogo.EXPECT().ClientePorID(gomock.Any(), int64(1)).Times(1).Return(f.cliente, nil)
+
+	f.publicar(
+		ordemservico.OrcamentoAprovadoPeloCliente{EventoOS: eventoOS(1)},
+		ordemservico.ExecucaoIniciada{EventoOS: eventoOS(1)},
+		ordemservico.ReparoAdicionalAutorizado{EventoOS: eventoOS(1)},
+	)
+	require.Len(t, f.sender.msgs, 1)
+	require.Equal(t, "Sua ordem de serviço agora está: Em execução", f.sender.msgs[0].Subject)
+}
+
+// Um evento de outro tipo entregue ao handler de status é ignorado.
+func TestNotificarMudancaDeStatusIgnoraOutrosEventos(t *testing.T) {
+	f := novasPoliticas(t)
+	politicas := service.NovasPoliticas(f.catalogo, f.sender, fxConfig())
+	require.NoError(t, politicas.NotificarMudancaDeStatus(context.Background(), ordemservico.OSFinalizada{EventoOS: eventoOS(1)}))
+	require.Empty(t, f.sender.msgs)
 }
 
 // A notificação é por e-mail (linguagem ubíqua §1.2): cliente sem e-mail não

@@ -4,10 +4,12 @@
 package integration
 
 import (
+	"context"
 	"database/sql"
 	"flag"
 	"log"
 	"os"
+	"sync"
 	"testing"
 
 	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
@@ -26,7 +28,37 @@ var (
 	testRouter      *gin.Engine
 	testDespachante *eventos.Despachante
 	testStore       db.Store
+	// testEmails grava os e-mails que as políticas mandariam.
+	testEmails = &caixaDeSaida{}
 )
+
+// caixaDeSaida é o adaptador de e-mail dos testes: guarda as mensagens em
+// memória, sem enviar nada.
+type caixaDeSaida struct {
+	mu        sync.Mutex
+	mensagens []notification.Message
+}
+
+func (c *caixaDeSaida) Send(_ context.Context, msg notification.Message) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.mensagens = append(c.mensagens, msg)
+	return nil
+}
+
+// assuntosPara devolve, na ordem de envio, os assuntos dos e-mails mandados
+// para um destinatário.
+func (c *caixaDeSaida) assuntosPara(destinatario string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	assuntos := []string{}
+	for _, msg := range c.mensagens {
+		if msg.To == destinatario {
+			assuntos = append(assuntos, msg.Subject)
+		}
+	}
+	return assuntos
+}
 
 func TestMain(m *testing.M) {
 	flag.Parse()
@@ -59,7 +91,7 @@ func TestMain(m *testing.M) {
 	// As políticas reais (notificação, reposição) ficam assinadas com um
 	// sender que só registra; os testes de eventos assinam handlers próprios.
 	testDespachante = eventos.NovoDespachante()
-	server, err := app.NovoServidor(config, db.NewStore(conn), testDespachante, notification.NewNoopSender())
+	server, err := app.NovoServidor(config, db.NewStore(conn), testDespachante, testEmails)
 	if err != nil {
 		log.Fatal("cannot create server:", err)
 	}

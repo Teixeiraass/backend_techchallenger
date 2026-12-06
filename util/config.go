@@ -22,6 +22,13 @@ type Config struct {
 	// cabeçalho X-Webhook-Token ao notificar a decisão do orçamento. Vazia,
 	// o webhook fica desligado.
 	WebhookOrcamentoToken string `mapstructure:"WEBHOOK_ORCAMENTO_TOKEN"`
+	// Servidor de e-mail das notificações ao cliente. Sem SMTP_HOST os
+	// avisos são só registrados no log.
+	SMTPHost     string `mapstructure:"SMTP_HOST"`
+	SMTPPort     int    `mapstructure:"SMTP_PORT"`
+	SMTPUsername string `mapstructure:"SMTP_USERNAME"`
+	SMTPPassword string `mapstructure:"SMTP_PASSWORD"`
+	EmailFrom    string `mapstructure:"EMAIL_FROM"`
 }
 
 func LoadConfig(path string) (config Config, err error) {
@@ -38,6 +45,8 @@ func LoadConfig(path string) (config Config, err error) {
 	viper.SetDefault("ACCESS_TOKEN_DURATION", "15m")
 	viper.SetDefault("REFRESH_TOKEN_DURATION", "24h")
 	viper.SetDefault("ADMIN_NOTIFICATION_TO", "admin@oficina.com")
+	viper.SetDefault("SMTP_PORT", 587)
+	viper.SetDefault("EMAIL_FROM", "Oficina Mecânica <nao-responda@oficina.com>")
 
 	for _, key := range []string{
 		"ENVIRONMENT",
@@ -50,6 +59,11 @@ func LoadConfig(path string) (config Config, err error) {
 		"REFRESH_TOKEN_DURATION",
 		"ADMIN_NOTIFICATION_TO",
 		"WEBHOOK_ORCAMENTO_TOKEN",
+		"SMTP_HOST",
+		"SMTP_PORT",
+		"SMTP_USERNAME",
+		"SMTP_PASSWORD",
+		"EMAIL_FROM",
 	} {
 		if err := viper.BindEnv(key); err != nil {
 			return config, err
