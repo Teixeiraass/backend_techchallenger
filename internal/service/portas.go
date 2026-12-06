@@ -228,6 +228,8 @@ type ConsultaOrdensServico interface {
 }
 
 type FiltroOrdensServico struct {
+	// Status vazio lista a fila de trabalho: só as OS em andamento, sem as
+	// finalizadas e entregues.
 	Status string
 	// ClienteID nulo lista as OS de todos os clientes.
 	ClienteID *int64

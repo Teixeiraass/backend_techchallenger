@@ -179,3 +179,63 @@ func TestUsuarioESessao(t *testing.T) {
 	})
 	require.Error(t, err, "papel fora do CHECK deve ser recusado")
 }
+
+// A listagem é a fila de trabalho da oficina: ordena pela prioridade do
+// status, a mais antiga primeiro dentro de cada um, e deixa de fora as OS
+// encerradas (que continuam no banco).
+func TestListOrdensServicoFilaDeTrabalho(t *testing.T) {
+	ctx := context.Background()
+	cliente := createRandomCliente(t)
+	base := time.Now().Add(-24 * time.Hour)
+
+	// Cria as OS do mesmo cliente fora da ordem esperada, cada uma com seu
+	// status e seu horário de abertura (minutos depois de `base`).
+	criar := func(status string, minuto int) OrdemServico {
+		veiculo := createRandomVeiculo(t, cliente.ID)
+		os, err := testQueries.CreateOrdemServico(ctx, CreateOrdemServicoParams{
+			ClienteID: cliente.ID, VeiculoID: veiculo.ID, DescricaoProblema: status,
+		})
+		require.NoError(t, err)
+		_, err = testDB.ExecContext(ctx, "UPDATE ordens_servico SET status = $1, created_at = $2 WHERE id = $3",
+			status, base.Add(time.Duration(minuto)*time.Minute), os.ID)
+		require.NoError(t, err)
+		return os
+	}
+	recebidaNova := criar("RECEBIDA", 50)
+	finalizada := criar("FINALIZADA", 1)
+	diagnostico := criar("EM_DIAGNOSTICO", 40)
+	execucaoNova := criar("EM_EXECUCAO", 30)
+	entregue := criar("ENTREGUE", 2)
+	aguardando := criar("AGUARDANDO_APROVACAO", 5)
+	execucaoAntiga := criar("EM_EXECUCAO", 10)
+	recebidaAntiga := criar("RECEBIDA", 3)
+
+	doCliente := sql.NullInt64{Int64: cliente.ID, Valid: true}
+	lista, err := testQueries.ListOrdensServico(ctx, ListOrdensServicoParams{ClienteID: doCliente, Limite: 100})
+	require.NoError(t, err)
+
+	ordem := make([]int64, 0, len(lista))
+	for _, linha := range lista {
+		ordem = append(ordem, linha.OrdemServico.ID)
+	}
+	require.Equal(t, []int64{
+		execucaoAntiga.ID, execucaoNova.ID, // Em execução, a mais antiga primeiro
+		aguardando.ID,
+		diagnostico.ID,
+		recebidaAntiga.ID, recebidaNova.ID,
+	}, ordem, "finalizada e entregue ficam fora da fila")
+
+	// Encerradas não foram apagadas: aparecem quando o status é pedido.
+	for status, esperada := range map[string]OrdemServico{"FINALIZADA": finalizada, "ENTREGUE": entregue} {
+		encerradas, err := testQueries.ListOrdensServico(ctx, ListOrdensServicoParams{Status: status, ClienteID: doCliente, Limite: 100})
+		require.NoError(t, err)
+		require.Len(t, encerradas, 1)
+		require.Equal(t, esperada.ID, encerradas[0].OrdemServico.ID)
+	}
+
+	// A paginação respeita a mesma ordem.
+	pagina, err := testQueries.ListOrdensServico(ctx, ListOrdensServicoParams{ClienteID: doCliente, Limite: 2, Deslocamento: 2})
+	require.NoError(t, err)
+	require.Len(t, pagina, 2)
+	require.Equal(t, []int64{aguardando.ID, diagnostico.ID}, []int64{pagina[0].OrdemServico.ID, pagina[1].OrdemServico.ID})
+}

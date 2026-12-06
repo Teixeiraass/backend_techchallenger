@@ -36,11 +36,13 @@ func (server *Server) AbrirOrdemServico(ctx *gin.Context) {
 }
 
 // ListarOrdensServico godoc
-// @Summary      Listar ordens de serviço
+// @Summary      Listar ordens de serviço (fila de trabalho)
+// @Description  Lista as OS em andamento na ordem de prioridade: Em execução > Aguardando aprovação > Em diagnóstico > Recebida; dentro de cada status, a mais antiga primeiro.
+// @Description  As OS finalizadas e entregues não aparecem na listagem (exclusão lógica: continuam no banco). Para consultá-las, informe o status FINALIZADA ou ENTREGUE.
 // @Tags         ordens-servico
 // @Produce      json
 // @Security     BearerAuth
-// @Param        status       query string false "RECEBIDA, EM_DIAGNOSTICO, AGUARDANDO_APROVACAO, EM_EXECUCAO, FINALIZADA ou ENTREGUE"
+// @Param        status       query string false "RECEBIDA, EM_DIAGNOSTICO, AGUARDANDO_APROVACAO, EM_EXECUCAO, FINALIZADA ou ENTREGUE. Sem filtro, lista só as OS em andamento"
 // @Param        cliente_uuid query string false "Filtrar por cliente"
 // @Param        pagina       query int    false "Página (padrão 1)"
 // @Param        tamanho      query int    false "Itens por página (padrão 20, máx 100)"
