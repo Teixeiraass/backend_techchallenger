@@ -1,4 +1,4 @@
-# Oficina Mecânica — Back-end (Tech Challenge SOAT, Fase 1)
+# Oficina Mecânica — Back-end (Tech Challenge SOAT)
 
 MVP do back-end do **Sistema Integrado de Atendimento e Execução de Serviços** de uma oficina mecânica de médio porte. Feito em Go, com Domain-Driven Design, PostgreSQL, Docker e testes automatizados.
 
@@ -21,15 +21,42 @@ Hoje a oficina controla atendimento, diagnóstico, execução e entrega com anot
 
 ## Solução em resumo
 
-1. O **atendente** cadastra o cliente (CPF/CNPJ validado e e-mail obrigatório) e o veículo (placa validada) e abre a OS com os serviços e peças. A OS nasce **Recebida** e o orçamento é calculado na hora.
+1. O **atendente** abre a OS com os serviços e peças, apontando um cliente e um veículo já cadastrados ou mandando os dados completos (CPF/CNPJ validado, e-mail obrigatório, placa validada); quem ainda não existe é cadastrado junto. A OS nasce **Recebida** e o orçamento é calculado na hora.
 2. O **mecânico** inicia o **diagnóstico**, ajusta os itens e envia o orçamento. A OS passa para **Aguardando aprovação** e o cliente é notificado por e-mail.
-3. O **cliente** aprova ou rejeita pelo link de acompanhamento, informando o CPF/CNPJ:
+3. O **cliente** aprova ou rejeita pelo link de acompanhamento, informando o CPF/CNPJ, ou um sistema externo notifica a decisão pelo webhook:
    - **Aprovou:** o sistema coloca a OS **Em execução** e baixa o estoque das peças na mesma transação. Se faltar peça, a aprovação fica registrada, o administrador recebe um pedido de reposição e, depois da reposição, o atendente ou o mecânico inicia a execução. Aprovar de novo não dá erro: a resposta é 200 com o estado atual.
    - **Rejeitou:** a OS volta para diagnóstico. Dali sai um novo orçamento ou o veículo é entregue sem execução.
 4. Durante a execução, o mecânico pode registrar um **reparo adicional**. Ele só entra na OS se o cliente autorizar.
 5. O mecânico **finaliza** a OS, e o tempo de execução fica registrado. O atendente **entrega** o veículo.
 
+A cada mudança de status o cliente recebe um e-mail com a situação nova da OS.
+
 Status: `RECEBIDA → EM_DIAGNOSTICO → AGUARDANDO_APROVACAO → EM_EXECUCAO → FINALIZADA → ENTREGUE`. Transições fora da ordem são recusadas com HTTP 409. As únicas exceções vêm da rejeição do orçamento (detalhes em [linguagem-ubiqua.md §1.3](docs/ddd/linguagem-ubiqua.md)).
+
+## APIs da Fase 2
+
+| Requisito | Rota | Como funciona |
+|---|---|---|
+| Abertura de OS | `POST /ordens-servico` (atendente) | Recebe cliente, veículo, serviços e peças e devolve a OS com a identificação única em `uuid`. Cliente e veículo podem ser apontados por `documento` e `placa` ou vir com os dados completos em `cliente` e `veiculo`; quem não existe é cadastrado na mesma transação da OS. |
+| Consulta de status | `GET /ordens-servico/{uuid}/andamento?documento=` (pública) | Devolve `status` e `status_descricao` (Recebida, Em diagnóstico, Aguardando aprovação, Em execução, Finalizada, Entregue), o orçamento e o histórico. O CPF/CNPJ do dono funciona como segundo fator. |
+| Aprovação de orçamento por notificação externa | `POST /webhooks/ordens-servico/{uuid}/orcamento` | Corpo `{"decisao": "APROVADO" \| "RECUSADO", "origem": "..."}`. Autenticada pela chave de integração no cabeçalho `X-Webhook-Token` (`WEBHOOK_ORCAMENTO_TOKEN`); sem chave configurada, a rota fica desligada. A aprovação inicia a execução e é idempotente. |
+| Listagem de OS | `GET /ordens-servico` (usuários internos) | Fila de trabalho: Em execução > Aguardando aprovação > Em diagnóstico > Recebida e, dentro de cada status, a mais antiga primeiro. Finalizadas e entregues ficam fora da listagem (exclusão lógica: continuam no banco e aparecem com `?status=FINALIZADA` ou `?status=ENTREGUE`). |
+| Atualização de status por e-mail | automática | Toda mudança de status dispara um e-mail ao cliente (política que reage ao evento de domínio, depois do commit). O envio sai por SMTP; no Docker Compose os e-mails caem no Mailpit, em **http://localhost:8025**. |
+
+Exemplo de abertura com os dados completos e de notificação pelo webhook:
+
+```bash
+curl -s -X POST $API/ordens-servico -H "Authorization: Bearer $ATD" -H 'Content-Type: application/json' -d '{
+  "cliente": {"nome": "João Souza", "documento": "111.444.777-35", "email": "joao@email.com"},
+  "veiculo": {"placa": "BRA2E19", "marca": "Fiat", "modelo": "Argo", "ano": 2021},
+  "descricao_problema": "Revisão",
+  "servicos": [{"servico_uuid": "'$SERVICO'"}]
+}'
+
+curl -s -X POST $API/webhooks/ordens-servico/$OS/orcamento \
+  -H 'X-Webhook-Token: dev-only-webhook-token' -H 'Content-Type: application/json' \
+  -d '{"decisao": "APROVADO", "origem": "portal-do-cliente"}'
+```
 
 ## Arquitetura
 
@@ -79,7 +106,7 @@ Portas e quem as implementa:
 | `UsuarioRepositorio`, `SessaoRepositorio` | `internal/service/portas.go` | `internal/repository/identidade_sqlc.go` |
 | `ConsultaOrdensServico`, `ConsultaEstoque` (listagens e relatório) | `internal/service/portas.go` | `internal/repository/consultas_sqlc.go` |
 | `Publicador` (eventos de domínio) | `internal/service/portas.go` | `eventos.Despachante` |
-| `notification.Sender` (e-mail) | `notification/` | `LogSender` (MVP), `NoopSender` (testes) |
+| `notification.Sender` (e-mail) | `notification/` | `SMTPSender` (com `SMTP_HOST`), `LogSender` (sem SMTP configurado), `NoopSender` (testes) |
 | `token.Maker` | `token/` | JWT e PASETO |
 | `middleware.LeitorDeUsuarios` (autenticação) | `internal/middleware` | o próprio caso de uso `service.UsuarioService` |
 
@@ -143,7 +170,9 @@ Um banco de documentos (MongoDB, por exemplo) facilitaria guardar a OS como um �
 docker compose up --build -d
 ```
 
-O compose sobe o PostgreSQL, espera ele ficar saudável, aplica as migrations (schema + dados de demonstração) e inicia a API em **http://localhost:8080**.
+O compose sobe o PostgreSQL, espera ele ficar saudável, aplica as migrations (schema + dados de demonstração) e inicia a API em **http://localhost:8080**. Sobe também o Mailpit, um servidor de e-mail de desenvolvimento: os e-mails enviados aos clientes aparecem em **http://localhost:8025** e nada sai para a internet.
+
+- Para enviar por um provedor real, defina `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` e `EMAIL_FROM` no ambiente antes do `docker compose up` (nunca versione a senha).
 
 - Health check: `curl http://localhost:8080/api/v1/helper`
 - Se a porta 8080 estiver ocupada: `API_PORT=8090 docker compose up --build -d`
@@ -158,6 +187,8 @@ docker compose up -d postgres     # só o banco (porta 5433)
 make migrateup                    # aplica as migrations
 make server                       # API em http://localhost:8080
 ```
+
+Sem `SMTP_HOST` no `app.env` os e-mails ficam só no log da API. Para vê-los no Mailpit, rode `docker compose up -d mailpit` e use `SMTP_HOST=localhost` e `SMTP_PORT=1025`.
 
 ## Documentação da API (Swagger)
 
@@ -185,6 +216,7 @@ Ela também cria 5 serviços, 4 peças/insumos (um deles já abaixo do estoque m
 - **Tokens:** o access token vale 15 min. O refresh token (`POST /tokens/refresh`) vale 24 h e é revogado em `POST /usuarios/logout`.
 - **Formato:** o padrão é **JWT** (HS256), como pede o enunciado. O algoritmo é fixado na verificação. Como opção, `TOKEN_TYPE=paseto` emite **PASETO v2**, que tem o mesmo papel de um JWT, mas é cifrado e não tem negociação de algoritmo. Trocar o `TOKEN_TYPE` invalida os tokens já emitidos, e os usuários precisam fazer login de novo.
 - **Rotas do cliente** são públicas e exigem o UUID da OS + o CPF/CNPJ do dono: `GET /ordens-servico/{uuid}/andamento`, aprovar/rejeitar orçamento e autorizar/recusar reparo.
+- **Webhook** (`/webhooks/...`) é chamado por sistemas externos e exige a chave de integração em `X-Webhook-Token`. Token de usuário não vale nessa rota.
 
 ### Roteiro rápido do fluxo (curl)
 
@@ -242,9 +274,9 @@ make coverage
 | Pacote | Cobertura |
 |---|---|
 | internal/domain (todos os subpacotes) | 99–100% |
-| internal/service | 98,9% |
-| internal/repository | 99,7% |
-| internal/handler | 99,4% |
+| internal/service | 99,0% |
+| internal/repository | 99,1% |
+| internal/handler | 99,1% |
 | internal/middleware | 100% |
 
 Evidências: [docs/testes/resultado-testes.txt](docs/testes/resultado-testes.txt) e [docs/testes/cobertura-dominios-criticos.txt](docs/testes/cobertura-dominios-criticos.txt).
