@@ -18,6 +18,11 @@ WHERE uuid = $1 LIMIT 1
 FOR NO KEY UPDATE;
 
 -- name: ListOrdensServico :many
+-- Fila de trabalho da oficina. Sem filtro de status, as OS encerradas
+-- (FINALIZADA e ENTREGUE) ficam fora da listagem: continuam no banco e são
+-- consultadas pelo detalhe ou pedindo o status explicitamente. A ordem é a
+-- de prioridade de atendimento: Em execução > Aguardando aprovação >
+-- Em diagnóstico > Recebida e, dentro de cada status, a mais antiga primeiro.
 SELECT sqlc.embed(os),
        c.uuid AS cliente_uuid,
        c.nome AS cliente_nome,
@@ -27,9 +32,17 @@ SELECT sqlc.embed(os),
 FROM ordens_servico os
 JOIN clientes c ON c.id = os.cliente_id
 JOIN veiculos v ON v.id = os.veiculo_id
-WHERE (@status::text = '' OR os.status = @status::text)
+WHERE ((@status::text = '' AND os.status NOT IN ('FINALIZADA', 'ENTREGUE')) OR os.status = @status::text)
   AND (sqlc.narg('cliente_id')::bigint IS NULL OR os.cliente_id = sqlc.narg('cliente_id'))
-ORDER BY os.created_at DESC, os.id DESC
+ORDER BY CASE os.status
+           WHEN 'EM_EXECUCAO' THEN 1
+           WHEN 'AGUARDANDO_APROVACAO' THEN 2
+           WHEN 'EM_DIAGNOSTICO' THEN 3
+           WHEN 'RECEBIDA' THEN 4
+           ELSE 5
+         END,
+         os.created_at ASC,
+         os.id ASC
 LIMIT @limite
 OFFSET @deslocamento;
 

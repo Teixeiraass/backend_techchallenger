@@ -33,12 +33,29 @@ services:
       - ACCESS_TOKEN_DURATION=15m
       - REFRESH_TOKEN_DURATION=24h
       - ADMIN_NOTIFICATION_TO=admin@oficina.com
+      - WEBHOOK_ORCAMENTO_TOKEN=${WEBHOOK_ORCAMENTO_TOKEN:-dev-only-webhook-token}
+      # E-mails das notificações: por padrão vão para o Mailpit (caixa de
+      # entrada em http://localhost:8025). Para um provedor real, defina
+      # SMTP_HOST, SMTP_PORT, SMTP_USERNAME e SMTP_PASSWORD no ambiente.
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_USERNAME=${SMTP_USERNAME:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - EMAIL_FROM=${EMAIL_FROM:-Oficina Mecânica <nao-responda@oficina.com>}
       - GIN_MODE=release
     depends_on:
       postgres:
         condition: service_healthy
     entrypoint: ["/app/wait-for.sh", "postgres:5432", "--", "/app/start.sh"]
     command: ["/app/main"]
+
+  # Servidor SMTP de desenvolvimento: recebe os e-mails da API e mostra a
+  # caixa de entrada em http://localhost:8025. Nada sai para a internet.
+  mailpit:
+    image: axllent/mailpit:v1.29
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
 
 volumes:
   postgres-data:

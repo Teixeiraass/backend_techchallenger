@@ -161,9 +161,17 @@ SELECT os.id, os.uuid, os.cliente_id, os.veiculo_id, os.status, os.descricao_pro
 FROM ordens_servico os
 JOIN clientes c ON c.id = os.cliente_id
 JOIN veiculos v ON v.id = os.veiculo_id
-WHERE ($1::text = '' OR os.status = $1::text)
+WHERE (($1::text = '' AND os.status NOT IN ('FINALIZADA', 'ENTREGUE')) OR os.status = $1::text)
   AND ($2::bigint IS NULL OR os.cliente_id = $2)
-ORDER BY os.created_at DESC, os.id DESC
+ORDER BY CASE os.status
+           WHEN 'EM_EXECUCAO' THEN 1
+           WHEN 'AGUARDANDO_APROVACAO' THEN 2
+           WHEN 'EM_DIAGNOSTICO' THEN 3
+           WHEN 'RECEBIDA' THEN 4
+           ELSE 5
+         END,
+         os.created_at ASC,
+         os.id ASC
 LIMIT $4
 OFFSET $3
 `
@@ -184,6 +192,11 @@ type ListOrdensServicoRow struct {
 	VeiculoPlaca     string       `json:"veiculo_placa"`
 }
 
+// Fila de trabalho da oficina. Sem filtro de status, as OS encerradas
+// (FINALIZADA e ENTREGUE) ficam fora da listagem: continuam no banco e são
+// consultadas pelo detalhe ou pedindo o status explicitamente. A ordem é a
+// de prioridade de atendimento: Em execução > Aguardando aprovação >
+// Em diagnóstico > Recebida e, dentro de cada status, a mais antiga primeiro.
 func (q *Queries) ListOrdensServico(ctx context.Context, arg ListOrdensServicoParams) ([]ListOrdensServicoRow, error) {
 	rows, err := q.db.QueryContext(ctx, listOrdensServico,
 		arg.Status,

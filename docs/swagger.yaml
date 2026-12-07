@@ -2,11 +2,16 @@ basePath: /api/v1
 definitions:
   dto.AbrirOrdemServicoRequest:
     properties:
+      cliente:
+        allOf:
+        - $ref: '#/definitions/dto.ClienteDaOSRequest'
+        description: 'Dados do cliente: cadastra se o CPF/CNPJ ainda não existir.'
       descricao_problema:
         example: Barulho ao frear
         type: string
       documento:
-        description: CPF ou CNPJ do cliente já cadastrado (com ou sem pontuação).
+        description: CPF ou CNPJ de um cliente já cadastrado (com ou sem pontuação).
+          Dispensável quando `cliente` é informado.
         example: "52998224725"
         type: string
       pecas:
@@ -14,16 +19,19 @@ definitions:
           $ref: '#/definitions/dto.ItemPecaRequest'
         type: array
       placa:
-        description: Placa de um veículo do cliente.
+        description: Placa de um veículo já cadastrado do cliente. Dispensável quando
+          `veiculo` é informado.
         example: ABC1D23
         type: string
       servicos:
         items:
           $ref: '#/definitions/dto.ItemServicoRequest'
         type: array
-    required:
-    - documento
-    - placa
+      veiculo:
+        allOf:
+        - $ref: '#/definitions/dto.VeiculoDaOSRequest'
+        description: 'Dados do veículo: cadastra para o cliente se a placa ainda não
+          existir.'
     type: object
   dto.AjustarEstoqueRequest:
     properties:
@@ -131,6 +139,29 @@ definitions:
     - marca
     - modelo
     - placa
+    type: object
+  dto.ClienteDaOSRequest:
+    properties:
+      documento:
+        example: 529.982.247-25
+        maxLength: 18
+        type: string
+      email:
+        example: maria@email.com
+        maxLength: 150
+        type: string
+      nome:
+        example: Maria Silva
+        maxLength: 150
+        type: string
+      telefone:
+        example: "11999990000"
+        maxLength: 20
+        type: string
+    required:
+    - documento
+    - email
+    - nome
     type: object
   dto.ClienteResponse:
     properties:
@@ -432,6 +463,22 @@ definitions:
       uuid:
         type: string
     type: object
+  dto.NotificacaoOrcamentoRequest:
+    properties:
+      decisao:
+        enum:
+        - APROVADO
+        - RECUSADO
+        example: APROVADO
+        type: string
+      origem:
+        description: Quem está notificando; fica registrado no histórico da OS.
+        example: portal-do-cliente
+        maxLength: 60
+        type: string
+    required:
+    - decisao
+    type: object
   dto.OrcamentoResponse:
     properties:
       decidido_em:
@@ -677,6 +724,29 @@ definitions:
         type: string
       uuid:
         type: string
+    type: object
+  dto.VeiculoDaOSRequest:
+    properties:
+      ano:
+        example: 2019
+        type: integer
+      marca:
+        example: Volkswagen
+        maxLength: 60
+        type: string
+      modelo:
+        example: Gol
+        maxLength: 80
+        type: string
+      placa:
+        example: ABC1D23
+        maxLength: 8
+        type: string
+    required:
+    - ano
+    - marca
+    - modelo
+    - placa
     type: object
   dto.VeiculoResponse:
     properties:
@@ -937,9 +1007,12 @@ paths:
       - helper
   /ordens-servico:
     get:
+      description: |-
+        Lista as OS em andamento na ordem de prioridade: Em execução > Aguardando aprovação > Em diagnóstico > Recebida; dentro de cada status, a mais antiga primeiro.
+        As OS finalizadas e entregues não aparecem na listagem (exclusão lógica: continuam no banco). Para consultá-las, informe o status FINALIZADA ou ENTREGUE.
       parameters:
       - description: RECEBIDA, EM_DIAGNOSTICO, AGUARDANDO_APROVACAO, EM_EXECUCAO,
-          FINALIZADA ou ENTREGUE
+          FINALIZADA ou ENTREGUE. Sem filtro, lista só as OS em andamento
         in: query
         name: status
         type: string
@@ -970,15 +1043,16 @@ paths:
             $ref: '#/definitions/handler.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Listar ordens de serviço
+      summary: Listar ordens de serviço (fila de trabalho)
       tags:
       - ordens-servico
     post:
       consumes:
       - application/json
-      description: Identifica o cliente pelo CPF/CNPJ e o veículo pela placa (que
-        precisa pertencer ao cliente). Serviços e peças são opcionais na abertura;
-        o orçamento é calculado automaticamente. A OS nasce com status RECEBIDA.
+      description: |-
+        Recebe o cliente, o veículo, os serviços e as peças e devolve a OS criada, com a identificação única dela em `uuid`.
+        Cliente e veículo podem ser apontados por `documento` (CPF/CNPJ) e `placa`, quando já estão cadastrados, ou vir com os dados completos em `cliente` e `veiculo`. Com os dados completos, quem ainda não existe é cadastrado na mesma transação da OS; quem já existe é reaproveitado e o cadastro não é alterado. O veículo precisa pertencer ao cliente.
+        Serviços e peças são opcionais na abertura; o orçamento é calculado automaticamente. A OS nasce com status RECEBIDA.
       parameters:
       - description: Dados da OS
         in: body
@@ -1196,9 +1270,11 @@ paths:
     post:
       consumes:
       - application/json
-      description: Rota pública. Registra a aprovação e o sistema inicia a execução
+      description: 'Rota pública. Registra a aprovação e o sistema inicia a execução
         automaticamente, baixando o estoque. Se faltar peça, a aprovação fica registrada
-        e o campo "aviso" explica que a execução aguarda reposição.
+        e o campo "aviso" explica que a execução aguarda reposição. Operação idempotente:
+        repetir a aprovação devolve 200 com o estado atual (e tenta iniciar a execução
+        de novo se ela ainda não começou).'
       parameters:
       - description: UUID da OS
         in: path
@@ -2489,6 +2565,57 @@ paths:
       summary: Atualizar veículo
       tags:
       - veiculos
+  /webhooks/ordens-servico/{uuid}/orcamento:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Recebe de um sistema externo (portal do cliente, e-mail, mensageria) a decisão do cliente sobre o orçamento. Não usa token de usuário: a chamada é autenticada pela chave de integração no cabeçalho `X-Webhook-Token` (configuração `WEBHOOK_ORCAMENTO_TOKEN`).
+        `APROVADO` registra a aprovação e inicia a execução, baixando o estoque (se faltar peça, o campo "aviso" explica que a execução aguarda reposição). `RECUSADO` devolve a OS para Em diagnóstico. A aprovação é idempotente: reenviar a mesma notificação devolve 200 com o estado atual.
+      parameters:
+      - description: UUID da OS
+        in: path
+        name: uuid
+        required: true
+        type: string
+      - description: Decisão do cliente
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.NotificacaoOrcamentoRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.OrdemServicoResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/handler.ErrorResponse'
+      security:
+      - WebhookToken: []
+      summary: 'Webhook: aprovação ou recusa do orçamento'
+      tags:
+      - webhooks
 schemes:
 - http
 securityDefinitions:
@@ -2496,5 +2623,10 @@ securityDefinitions:
     description: 'Informe: Bearer {access_token}'
     in: header
     name: Authorization
+    type: apiKey
+  WebhookToken:
+    description: Chave de integração dos sistemas externos (WEBHOOK_ORCAMENTO_TOKEN)
+    in: header
+    name: X-Webhook-Token
     type: apiKey
 swagger: "2.0"

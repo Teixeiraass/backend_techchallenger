@@ -40,6 +40,7 @@ type Querier interface {
 	// (ex: aprovação do cliente e alteração de itens) não se sobreponham.
 	GetOrdemServicoForUpdate(ctx context.Context, argUuid uuid.UUID) (OrdemServico, error)
 	GetPeca(ctx context.Context, argUuid uuid.UUID) (Peca, error)
+	GetPecaByID(ctx context.Context, id int64) (Peca, error)
 	GetPecaForUpdate(ctx context.Context, argUuid uuid.UUID) (Peca, error)
 	GetReparoAdicionalForUpdate(ctx context.Context, arg GetReparoAdicionalForUpdateParams) (ReparoAdicional, error)
 	GetServico(ctx context.Context, argUuid uuid.UUID) (Servico, error)
@@ -57,6 +58,11 @@ type Querier interface {
 	ListItensPecaByOrdemServico(ctx context.Context, ordemServicoID int64) ([]ListItensPecaByOrdemServicoRow, error)
 	ListItensServicoByOrdemServico(ctx context.Context, ordemServicoID int64) ([]ListItensServicoByOrdemServicoRow, error)
 	ListMovimentosEstoqueByPeca(ctx context.Context, arg ListMovimentosEstoqueByPecaParams) ([]MovimentoEstoque, error)
+	// Fila de trabalho da oficina. Sem filtro de status, as OS encerradas
+	// (FINALIZADA e ENTREGUE) ficam fora da listagem: continuam no banco e são
+	// consultadas pelo detalhe ou pedindo o status explicitamente. A ordem é a
+	// de prioridade de atendimento: Em execução > Aguardando aprovação >
+	// Em diagnóstico > Recebida e, dentro de cada status, a mais antiga primeiro.
 	ListOrdensServico(ctx context.Context, arg ListOrdensServicoParams) ([]ListOrdensServicoRow, error)
 	ListPecas(ctx context.Context, arg ListPecasParams) ([]Peca, error)
 	ListPecasEstoqueBaixo(ctx context.Context) ([]Peca, error)

@@ -32,7 +32,7 @@ func (server *Server) CriarVeiculo(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusCreated, veiculo)
+	ctx.JSON(http.StatusCreated, dto.NewVeiculoResponse(veiculo))
 }
 
 // ListarVeiculos godoc
@@ -59,7 +59,12 @@ func (server *Server) ListarVeiculos(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, veiculos)
+
+	response := make([]dto.VeiculoResponse, 0, len(veiculos))
+	for _, v := range veiculos {
+		response = append(response, dto.NewVeiculoResponse(v))
+	}
+	ctx.JSON(http.StatusOK, response)
 }
 
 // BuscarVeiculo godoc
@@ -83,7 +88,7 @@ func (server *Server) BuscarVeiculo(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, veiculo)
+	ctx.JSON(http.StatusOK, dto.NewVeiculoResponse(veiculo))
 }
 
 // AtualizarVeiculo godoc
@@ -116,7 +121,7 @@ func (server *Server) AtualizarVeiculo(ctx *gin.Context) {
 		handleError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, veiculo)
+	ctx.JSON(http.StatusOK, dto.NewVeiculoResponse(veiculo))
 }
 
 // RemoverVeiculo godoc

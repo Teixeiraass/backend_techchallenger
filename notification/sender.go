@@ -10,9 +10,9 @@ type Message struct {
 	Body    string
 }
 
-// Sender entrega as notificações por e-mail (sistema externo). O MVP usa uma
-// implementação que só registra em log; um provedor de e-mail só precisa
-// implementar esta interface.
+// Sender é a porta de envio das notificações por e-mail (sistema externo).
+// Adaptadores: SMTPSender (servidor SMTP de verdade), LogSender (só registra
+// em log, quando não há SMTP configurado) e NoopSender (testes).
 type Sender interface {
 	Send(ctx context.Context, msg Message) error
 }

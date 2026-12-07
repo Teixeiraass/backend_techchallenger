@@ -348,17 +348,18 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Lista as OS em andamento na ordem de prioridade: Em execução \u003e Aguardando aprovação \u003e Em diagnóstico \u003e Recebida; dentro de cada status, a mais antiga primeiro.\nAs OS finalizadas e entregues não aparecem na listagem (exclusão lógica: continuam no banco). Para consultá-las, informe o status FINALIZADA ou ENTREGUE.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "ordens-servico"
                 ],
-                "summary": "Listar ordens de serviço",
+                "summary": "Listar ordens de serviço (fila de trabalho)",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "RECEBIDA, EM_DIAGNOSTICO, AGUARDANDO_APROVACAO, EM_EXECUCAO, FINALIZADA ou ENTREGUE",
+                        "description": "RECEBIDA, EM_DIAGNOSTICO, AGUARDANDO_APROVACAO, EM_EXECUCAO, FINALIZADA ou ENTREGUE. Sem filtro, lista só as OS em andamento",
                         "name": "status",
                         "in": "query"
                     },
@@ -405,7 +406,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Identifica o cliente pelo CPF/CNPJ e o veículo pela placa (que precisa pertencer ao cliente). Serviços e peças são opcionais na abertura; o orçamento é calculado automaticamente. A OS nasce com status RECEBIDA.",
+                "description": "Recebe o cliente, o veículo, os serviços e as peças e devolve a OS criada, com a identificação única dela em ` + "`" + `uuid` + "`" + `.\nCliente e veículo podem ser apontados por ` + "`" + `documento` + "`" + ` (CPF/CNPJ) e ` + "`" + `placa` + "`" + `, quando já estão cadastrados, ou vir com os dados completos em ` + "`" + `cliente` + "`" + ` e ` + "`" + `veiculo` + "`" + `. Com os dados completos, quem ainda não existe é cadastrado na mesma transação da OS; quem já existe é reaproveitado e o cadastro não é alterado. O veículo precisa pertencer ao cliente.\nServiços e peças são opcionais na abertura; o orçamento é calculado automaticamente. A OS nasce com status RECEBIDA.",
                 "consumes": [
                     "application/json"
                 ],
@@ -780,7 +781,7 @@ const docTemplate = `{
         },
         "/ordens-servico/{uuid}/orcamento/aprovar": {
             "post": {
-                "description": "Rota pública. Registra a aprovação e o sistema inicia a execução automaticamente, baixando o estoque. Se faltar peça, a aprovação fica registrada e o campo \"aviso\" explica que a execução aguarda reposição.",
+                "description": "Rota pública. Registra a aprovação e o sistema inicia a execução automaticamente, baixando o estoque. Se faltar peça, a aprovação fica registrada e o campo \"aviso\" explica que a execução aguarda reposição. Operação idempotente: repetir a aprovação devolve 200 com o estado atual (e tenta iniciar a execução de novo se ela ainda não começou).",
                 "consumes": [
                     "application/json"
                 ],
@@ -2731,22 +2732,102 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/webhooks/ordens-servico/{uuid}/orcamento": {
+            "post": {
+                "security": [
+                    {
+                        "WebhookToken": []
+                    }
+                ],
+                "description": "Recebe de um sistema externo (portal do cliente, e-mail, mensageria) a decisão do cliente sobre o orçamento. Não usa token de usuário: a chamada é autenticada pela chave de integração no cabeçalho ` + "`" + `X-Webhook-Token` + "`" + ` (configuração ` + "`" + `WEBHOOK_ORCAMENTO_TOKEN` + "`" + `).\n` + "`" + `APROVADO` + "`" + ` registra a aprovação e inicia a execução, baixando o estoque (se faltar peça, o campo \"aviso\" explica que a execução aguarda reposição). ` + "`" + `RECUSADO` + "`" + ` devolve a OS para Em diagnóstico. A aprovação é idempotente: reenviar a mesma notificação devolve 200 com o estado atual.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "webhooks"
+                ],
+                "summary": "Webhook: aprovação ou recusa do orçamento",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UUID da OS",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Decisão do cliente",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.NotificacaoOrcamentoRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.OrdemServicoResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/handler.ErrorResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
         "dto.AbrirOrdemServicoRequest": {
             "type": "object",
-            "required": [
-                "documento",
-                "placa"
-            ],
             "properties": {
+                "cliente": {
+                    "description": "Dados do cliente: cadastra se o CPF/CNPJ ainda não existir.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.ClienteDaOSRequest"
+                        }
+                    ]
+                },
                 "descricao_problema": {
                     "type": "string",
                     "example": "Barulho ao frear"
                 },
                 "documento": {
-                    "description": "CPF ou CNPJ do cliente já cadastrado (com ou sem pontuação).",
+                    "description": "CPF ou CNPJ de um cliente já cadastrado (com ou sem pontuação). Dispensável quando ` + "`" + `cliente` + "`" + ` é informado.",
                     "type": "string",
                     "example": "52998224725"
                 },
@@ -2757,7 +2838,7 @@ const docTemplate = `{
                     }
                 },
                 "placa": {
-                    "description": "Placa de um veículo do cliente.",
+                    "description": "Placa de um veículo já cadastrado do cliente. Dispensável quando ` + "`" + `veiculo` + "`" + ` é informado.",
                     "type": "string",
                     "example": "ABC1D23"
                 },
@@ -2766,6 +2847,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/dto.ItemServicoRequest"
                     }
+                },
+                "veiculo": {
+                    "description": "Dados do veículo: cadastra para o cliente se a placa ainda não existir.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.VeiculoDaOSRequest"
+                        }
+                    ]
                 }
             }
         },
@@ -2915,6 +3004,36 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 8,
                     "example": "ABC1D23"
+                }
+            }
+        },
+        "dto.ClienteDaOSRequest": {
+            "type": "object",
+            "required": [
+                "documento",
+                "email",
+                "nome"
+            ],
+            "properties": {
+                "documento": {
+                    "type": "string",
+                    "maxLength": 18,
+                    "example": "529.982.247-25"
+                },
+                "email": {
+                    "type": "string",
+                    "maxLength": 150,
+                    "example": "maria@email.com"
+                },
+                "nome": {
+                    "type": "string",
+                    "maxLength": 150,
+                    "example": "Maria Silva"
+                },
+                "telefone": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "example": "11999990000"
                 }
             }
         },
@@ -3345,6 +3464,28 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.NotificacaoOrcamentoRequest": {
+            "type": "object",
+            "required": [
+                "decisao"
+            ],
+            "properties": {
+                "decisao": {
+                    "type": "string",
+                    "enum": [
+                        "APROVADO",
+                        "RECUSADO"
+                    ],
+                    "example": "APROVADO"
+                },
+                "origem": {
+                    "description": "Quem está notificando; fica registrado no histórico da OS.",
+                    "type": "string",
+                    "maxLength": 60,
+                    "example": "portal-do-cliente"
+                }
+            }
+        },
         "dto.OrcamentoResponse": {
             "type": "object",
             "properties": {
@@ -3715,6 +3856,36 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.VeiculoDaOSRequest": {
+            "type": "object",
+            "required": [
+                "ano",
+                "marca",
+                "modelo",
+                "placa"
+            ],
+            "properties": {
+                "ano": {
+                    "type": "integer",
+                    "example": 2019
+                },
+                "marca": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "example": "Volkswagen"
+                },
+                "modelo": {
+                    "type": "string",
+                    "maxLength": 80,
+                    "example": "Gol"
+                },
+                "placa": {
+                    "type": "string",
+                    "maxLength": 8,
+                    "example": "ABC1D23"
+                }
+            }
+        },
         "dto.VeiculoResponse": {
             "type": "object",
             "properties": {
@@ -3781,6 +3952,12 @@ const docTemplate = `{
             "description": "Informe: Bearer {access_token}",
             "type": "apiKey",
             "name": "Authorization",
+            "in": "header"
+        },
+        "WebhookToken": {
+            "description": "Chave de integração dos sistemas externos (WEBHOOK_ORCAMENTO_TOKEN)",
+            "type": "apiKey",
+            "name": "X-Webhook-Token",
             "in": "header"
         }
     }

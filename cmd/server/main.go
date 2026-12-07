@@ -6,8 +6,8 @@ import (
 
 	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
 	_ "github.com/Teixeiraass/backend_techchallenger/docs"
-	"github.com/Teixeiraass/backend_techchallenger/internal/handler"
-	"github.com/Teixeiraass/backend_techchallenger/notification"
+	"github.com/Teixeiraass/backend_techchallenger/internal/app"
+	"github.com/Teixeiraass/backend_techchallenger/internal/eventos"
 	"github.com/Teixeiraass/backend_techchallenger/util"
 	_ "github.com/lib/pq"
 )
@@ -26,6 +26,10 @@ import (
 // @in              header
 // @name            Authorization
 // @description     Informe: Bearer {access_token}
+// @securityDefinitions.apikey WebhookToken
+// @in              header
+// @name            X-Webhook-Token
+// @description     Chave de integração dos sistemas externos (WEBHOOK_ORCAMENTO_TOKEN)
 func main() {
 	config, err := util.LoadConfig(".")
 	if err != nil {
@@ -42,7 +46,13 @@ func main() {
 
 	store := db.NewStore(conn)
 
-	server, err := handler.NewServer(config, store, notification.NewLogSender())
+	// A montagem das dependências fica em internal/app. O envio de e-mail
+	// entra pela porta notification.Sender (SMTP ou log, conforme a config).
+	remetente, err := app.RemetenteDeEmail(config)
+	if err != nil {
+		log.Fatal("cannot configure e-mail: ", err)
+	}
+	server, err := app.NovoServidor(config, store, eventos.NovoDespachante(), remetente)
 	if err != nil {
 		log.Fatal("cannot create server: ", err)
 	}

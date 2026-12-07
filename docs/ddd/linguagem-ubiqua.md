@@ -45,8 +45,8 @@ A coluna "No código" aponta onde cada termo aparece na implementação (Go). Ca
 | **Pedido de reposição** | Aviso ao administrador de que uma peça está no estoque mínimo ou abaixo, ou de que falta saldo para uma OS aprovada. O sistema só avisa; não compra a peça. | `notificarEstoqueBaixo()` e `pedirReposicaoFaltante()`, destinatário `ADMIN_NOTIFICATION_TO` |
 | **Baixa de estoque** | Saída das unidades usadas, feita pelo sistema ao iniciar a execução. No reparo adicional, a baixa acontece quando o cliente autoriza. | `baixarEstoque()` em `ordem_servico_service.go`, query `BaixarEstoquePeca`; `AutorizarReparoAdicional` |
 | **Movimento de estoque** | Registro de cada reposição, ajuste ou baixa, com data e responsável. | tabela `movimentos_estoque` (ENTRADA, SAIDA, AJUSTE) |
-| **Notificação** | Aviso por e-mail. O cliente recebe quando o orçamento é enviado, quando há reparo adicional para autorizar e quando a OS é finalizada. O administrador recebe o pedido de reposição. | porta `notification.Sender`, adaptador `notification.LogSender` |
-| **E-mail (sistema externo)** | Serviço fora do sistema que entrega as notificações. No MVP, o envio é só registrado em log. | porta `notification.Sender`; `notification.LogSender` no `cmd/server/main.go` |
+| **Notificação** | Aviso por e-mail. O cliente recebe a cada mudança de status da OS (com mensagem própria quando o orçamento é enviado e quando a OS é finalizada) e quando há reparo adicional para autorizar. O administrador recebe o pedido de reposição. | porta `notification.Sender`, adaptadores `notification.SMTPSender` e `notification.LogSender` |
+| **E-mail (sistema externo)** | Serviço fora do sistema que entrega as notificações. Com `SMTP_HOST` configurado o envio é por SMTP (no Docker Compose, para o Mailpit); sem ele, é só registrado em log. | porta `notification.Sender`; o adaptador é escolhido em `internal/app` (`RemetenteDeEmail`) |
 | **Link de acompanhamento** | Endereço pelo qual o cliente consulta a OS e decide o orçamento e o reparo adicional, sem login. O cliente informa o CPF/CNPJ. | `GET /api/v1/ordens-servico/{uuid}/andamento?documento=` |
 
 ### 1.3 Status da OS (ciclo de vida)
@@ -153,7 +153,7 @@ Relações entre contextos: a OS referencia Cliente, Veículo, Serviço e Peça 
 |---|---|---|---|
 | **Cliente** | - | `cliente.Documento` (CPF/CNPJ); conceituais: nome, contato | CPF/CNPJ válido e único; e-mail obrigatório |
 | **Veículo** | - | `veiculo.Placa`; conceituais: modelo, ano (`ValidarAno`) | Placa válida e única; sempre tem um dono |
-| **OrdemServiço** | `ItemServico`, `ItemPeca`, `ReparoAdicional`, `HistoricoStatusOS` | `Status`, `StatusOrcamento`, `StatusReparo`, `Orcamento`; conceitual: dinheiro (centavos) | Status só avança na ordem; orçamento = serviços + peças; peça só entra com estoque; só executa depois de aprovada; não finaliza com reparo pendente |
+| **OrdemServiço** (`ordemservico.OrdemServico`: identidade, cliente, veículo, status, datas, itens e reparos) | `ordemservico.Item` (serviço ou peça, com `Tipo`, referência ao catálogo, quantidade, valor unitário congelado e `ReparoUUID` opcional), `ordemservico.ReparoAdicional` (descrição, status, itens ligados pelo UUID); o histórico de status é gravado pelo serviço (`historico_status_os`) e não muda depois | `Status`, `StatusOrcamento`, `StatusReparo`, `Orcamento`; conceitual: dinheiro (centavos) | Todas aplicadas por métodos da raiz: status só avança na ordem; orçamento = serviços + peças (recalculado pela raiz a cada item); itens só mudam antes do envio do orçamento (`PodeAlterarItens`); peça só entra com saldo, contando o que a OS ainda vai baixar (`AdicionarPeca`); só executa depois de aprovada; reparo só em execução (`RegistrarReparo`); não finaliza com reparo pendente (`Finalizar`) |
 | **Peça** (peça ou insumo) | `MovimentoEstoque` (tabela `movimentos_estoque`) | `estoque.Tipo` (`PECA`, `INSUMO`), `estoque.TipoMovimento` (`ENTRADA`, `SAIDA`, `AJUSTE`); conceituais: código, quantidade, estoque mínimo, dinheiro | Código único; saldo nunca negativo; reposição maior que zero |
 | **Serviço** | - | conceituais: dinheiro, descrição | Só serviço ativo entra em OS nova |
 
@@ -185,6 +185,7 @@ Diferença usada aqui: **entidade** tem identidade e histórico (muda ao longo d
 16. Ao rejeitar o orçamento, a OS volta para **Em diagnóstico**.
 17. Ao aprovar o orçamento, o sistema inicia a execução logo em seguida.
 18. Se faltar saldo na baixa, a OS fica aguardando a reposição, a aprovação continua registrada e o administrador recebe um pedido de reposição por e-mail. Depois da reposição, o atendente ou o mecânico inicia a execução.
+19. Aprovar um orçamento já aprovado não é erro (operação idempotente): se a execução ainda não começou, o sistema tenta iniciá-la de novo; se já começou, a resposta traz o estado atual com o aviso "Orçamento já aprovado". Nada é gravado duas vezes.
 19. Ao autorizar o reparo adicional, o sistema baixa as peças do reparo e recalcula o orçamento. A OS não é finalizada com reparo pendente.
 20. Ao baixar ou ajustar o estoque, o sistema confere o estoque mínimo. Se o saldo ficar no mínimo ou abaixo, o administrador recebe um pedido de reposição por e-mail.
 
@@ -200,19 +201,27 @@ Diferença usada aqui: **entidade** tem identidade e histórico (muda ao longo d
 | CPF/CNPJ | Objeto de valor | `internal/domain/cliente/documento.go` (`NovoDocumento`) |
 | Veículo | Agregado | `db/migration/000002_*`, `internal/service/veiculo_service.go` |
 | Placa | Objeto de valor | `internal/domain/veiculo/placa.go` (`NovaPlaca`, `ValidarAno`) |
-| Ordem de Serviço | Agregado (raiz) | `internal/domain/ordemservico/ordem_servico.go` |
+| Ordem de Serviço | Agregado (raiz) | `internal/domain/ordemservico/ordem_servico.go` (`OrdemServico`: `AdicionarServico`, `AdicionarPeca`, `RemoverItem`, `IniciarDiagnostico`, `EnviarOrcamento`, `AprovarOrcamento`, `RejeitarOrcamento`, `IniciarExecucao`, `RegistrarReparo`, `AutorizarReparo`, `RecusarReparo`, `Finalizar`, `Entregar`) |
 | Status da OS e transições | Objeto de valor | `internal/domain/ordemservico/status.go` |
-| Orçamento | Objeto de valor | `internal/domain/ordemservico/orcamento.go` |
-| Item de serviço, item de peça, reparo adicional, histórico | Entidades | `db/migration/000004_create_ordens_servico.up.sql` |
-| Peça e insumo | Agregado | `db/migration/000003_*`, `internal/domain/estoque/estoque.go`, `internal/service/peca_service.go` |
-| Movimento de estoque | Entidade | tabela `movimentos_estoque` |
+| Orçamento | Objeto de valor | `internal/domain/ordemservico/orcamento.go` (`CalcularOrcamento`, `OrdemServico.Orcamento()`) |
+| Item de serviço, item de peça, reparo adicional | Entidades internas do agregado | `internal/domain/ordemservico/item.go` (`Item`, `ReparoAdicional`); tabelas em `db/migration/000004_create_ordens_servico.up.sql` |
+| Serviço e peça vistos pela OS | Objetos de valor (cópia do catálogo no momento da inclusão) | `internal/domain/ordemservico/item.go` (`CatalogoServico`, `CatalogoPeca`, `PedidoServico`, `PedidoPeca`) |
+| Histórico de status | Entidade (registro imutável) | tabela `historico_status_os`, gravada por `internal/service/ordem_servico_repositorio.go` |
+| Peça e insumo | Agregado (raiz) | `internal/domain/estoque/peca.go` (`Peca`: `Baixar`, `Repor`, `Ajustar`, `Atualizar`, `Inativar`, `EstoqueBaixo`); `internal/service/peca_service.go` |
+| Movimento de estoque | Entidade interna do agregado Peça | `internal/domain/estoque/peca.go` (`MovimentoEstoque`, devolvido por cada mudança de saldo); tabela `movimentos_estoque` |
+| Repositórios (portas do domínio) | Interfaces no domínio, implementação na infraestrutura | `ordemservico.Repositorio` (`internal/domain/ordemservico/repositorio.go`), `estoque.Repositorio` (`internal/domain/estoque/peca.go`); implementação sqlc em `internal/repository/` |
+| Unidade de trabalho e catálogo | Portas da aplicação | `internal/service/portas.go` (`UnidadeDeTrabalho`, `Repositorios`, `Catalogo`); implementação em `internal/repository/unidade_de_trabalho.go` e `catalogo_sqlc.go` |
 | Tipo da peça e tipo de movimento | Objetos de valor | `internal/domain/estoque/estoque.go` (`Tipo`, `TipoMovimento`) |
 | Serviço (catálogo) | Agregado | `internal/service/servico_service.go` |
-| Comandos | Casos de uso | um método por comando em `internal/service/*_service.go` |
-| Políticas automáticas | Casos de uso | `internal/service/ordem_servico_service.go` (orçamento recalculado, início da execução após aprovação, baixa de estoque, pedido de reposição, notificações) |
+| Comandos | Casos de uso | um método por comando: OS em `internal/service/ordem_servico_comandos.go` (carrega o agregado, chama a raiz, persiste); demais em `internal/service/*_service.go` |
+| Consultas da OS | Casos de uso (leitura) | `internal/service/ordem_servico_consultas.go` (detalhe, andamento público, listagem, tempo médio) |
+| Carga e persistência do agregado | Infraestrutura (implementa a porta do domínio) | `internal/repository/ordemservico_sqlc.go` (`Carregar`, `CarregarParaAtualizar`, `Salvar` grava pela diferença e registra o histórico anotado na raiz) |
+| Read models (listagens, tempo médio, respostas de cadastro) | Projeções de leitura | `internal/readmodel/` (sem dependência do banco; os adaptadores de `internal/repository` montam as projeções e os DTOs em `internal/dto` dependem só do domínio e do read model) |
+| Eventos de domínio | Fatos registrados pelas raízes e publicados após o commit | `internal/domain/evento.go` (`Evento`, `Registrador`), `internal/domain/ordemservico/eventos.go`, `internal/domain/estoque/eventos.go`; despachante em `internal/eventos/despachante.go` |
+| Políticas automáticas | Handlers de eventos (assinados em `internal/app`) | `internal/service/politicas.go` (notificar o cliente: orçamento enviado, reparo identificado, OS finalizada; pedir reposição ao administrador: estoque insuficiente, estoque baixo). "Ao aprovar, iniciar execução" continua síncrona em `ordem_servico_comandos.go` |
 | Notificação | Porta e adaptador | `notification/sender.go`, `notification/log_sender.go` |
 | Autenticação (JWT, padrão, ou PASETO) e papéis | Infraestrutura | `token/`, `internal/middleware/auth.go` |
-| Transações | Infraestrutura | `db/sqlc/store.go` (`ExecTx`) |
+| Transações | Infraestrutura | `db/sqlc/store.go` (`ExecTx`), encapsulado pela unidade de trabalho (`internal/repository/unidade_de_trabalho.go`) |
 
 ### 5.2 Comandos e consultas → rotas da API
 
@@ -247,23 +256,28 @@ Em vez de um `PATCH /status` genérico, cada transição tem sua rota de comando
 
 ### 5.3 Eventos → onde acontecem no código
 
-Os eventos ficam registrados na tabela `historico_status_os` (status anterior, novo, observação, usuário e data) e aparecem no campo `historico` da OS.
+Os eventos pivotais do Event Storming existem no código como tipos de `internal/domain` (`domain.Evento`: `Nome()` com o nome desta seção e `OcorridoEm()`). As raízes dos agregados registram os eventos enquanto executam os comandos (`domain.Registrador`, embutido em `OrdemServico` e em `Peca`); o serviço os publica **depois do commit** da transação pelo despachante síncrono em processo (`internal/eventos`). As políticas ("sempre que X, então Y") são handlers assinados na raiz de composição, `internal/app` (`service.AssinarPoliticas`): a falha de um handler fica no log e não desfaz a operação.
 
-| Evento | Quem o produz | Quem reage |
-|---|---|---|
-| OS recebida | `OrdemServicoService.AbrirOrdemServico` | Orçamento calculado na mesma transação |
-| Serviço / peça adicionados à OS | `AdicionarServico` / `AdicionarPeca` | Orçamento recalculado (`recalcularOrcamento`) |
-| Diagnóstico iniciado | `OrdemServico.IniciarDiagnostico()` | - |
-| Orçamento enviado ao cliente | `OrdemServico.EnviarOrcamento()` | Status muda para Aguardando aprovação; `notification.Sender` avisa o cliente |
-| Orçamento aprovado | `OrdemServico.AprovarOrcamento()` | Sistema chama `IniciarExecucao` em seguida |
-| Orçamento rejeitado | `OrdemServico.RejeitarOrcamento()` | OS volta para Em diagnóstico |
-| Execução iniciada | `OrdemServico.IniciarExecucao()` | Baixa de estoque na mesma transação (`baixarEstoque`) |
-| Estoque baixado / Estoque baixo detectado | query `BaixarEstoquePeca` + `estoque.EstoqueBaixo()` | Pedido de reposição ao administrador (`notificarEstoqueBaixo`) |
-| Estoque insuficiente detectado | `BaixarEstoquePeca` sem linha retornada | Transação desfeita; a aprovação fica registrada e a resposta traz `aviso` |
-| Reparo adicional identificado | `RegistrarReparoAdicional` | Cliente notificado |
-| Reparo adicional autorizado | `AutorizarReparoAdicional` | Baixa das peças do reparo + orçamento recalculado |
-| OS finalizada, Tempo de execução registrado | `OrdemServico.Finalizar()` | Cliente notificado; entra no cálculo do tempo médio |
-| Veículo entregue | `OrdemServico.Entregar()` | - |
+Todo evento da OS deixa uma linha em `historico_status_os` (status anterior, novo, observação, usuário e data), que aparece no campo `historico` da OS: quando é mudança de status, a linha traz o status anterior e o novo; quando não é (decisão do cliente sobre orçamento ou reparo, reparo identificado), a linha tem `status_anterior = status_novo` e a observação com o nome do evento. Os eventos de estoque não entram no histórico da OS: a evidência deles é a tabela `movimentos_estoque`.
+
+| Evento | Tipo no código | Registrado por | Quem reage (política) |
+|---|---|---|---|
+| OS recebida | `ordemservico.OSRecebida` | `ordemservico.Nova()` | - (histórico "OS aberta") |
+| Diagnóstico iniciado | `ordemservico.DiagnosticoIniciado` | `OrdemServico.IniciarDiagnostico()` | - |
+| Orçamento enviado ao cliente | `ordemservico.OrcamentoEnviadoAoCliente` | `OrdemServico.EnviarOrcamento()` | `Politicas.NotificarOrcamentoEnviado`: e-mail ao cliente com o valor e o link de acompanhamento |
+| Orçamento aprovado | `ordemservico.OrcamentoAprovadoPeloCliente` | `OrdemServico.AprovarOrcamento()` (idempotente: aprovação repetida não registra de novo) | "Ao aprovar, iniciar execução": política síncrona dentro de `OrdemServicoService.AprovarOrcamento` (mesma requisição do cliente) |
+| Orçamento rejeitado | `ordemservico.OrcamentoRejeitadoPeloCliente` | `OrdemServico.RejeitarOrcamento()` | - (OS volta para Em diagnóstico) |
+| Execução iniciada | `ordemservico.ExecucaoIniciada` | `OrdemServico.IniciarExecucao()` | Baixa das peças na mesma transação (`baixarEstoque`, pelo agregado `Peca`) |
+| Estoque baixado | `estoque.EstoqueBaixado` | `Peca.Baixar()` | - (movimento gravado) |
+| Estoque baixo detectado | `estoque.EstoqueBaixoDetectado` | `Peca.Baixar()` / `Peca.Ajustar()` quando o saldo fica no mínimo | `Politicas.PedirReposicaoEstoqueBaixo`: e-mail ao administrador |
+| Estoque insuficiente detectado | `estoque.EstoqueInsuficienteDetectado` | `Peca.Baixar()` sem saldo (ou o `UPDATE` condicional sem linha) | Transação desfeita; o evento é publicado mesmo assim e `Politicas.PedirReposicaoFaltante` avisa o administrador; a aprovação fica registrada e a resposta traz `aviso` |
+| Reparo adicional identificado | `ordemservico.ReparoAdicionalIdentificado` | `OrdemServico.RegistrarReparo()` | `Politicas.NotificarReparoIdentificado`: e-mail ao cliente |
+| Reparo adicional autorizado | `ordemservico.ReparoAdicionalAutorizado` | `OrdemServico.AutorizarReparo()` | Baixa das peças do reparo + orçamento recalculado pela raiz |
+| Reparo adicional recusado | `ordemservico.ReparoAdicionalRecusado` | `OrdemServico.RecusarReparo()` | - |
+| OS finalizada, Tempo de execução registrado | `ordemservico.OSFinalizada` (leva `TempoExecucao`) | `OrdemServico.Finalizar()` | `Politicas.NotificarOSFinalizada`: e-mail ao cliente; entra no cálculo do tempo médio |
+| Veículo entregue | `ordemservico.VeiculoEntregue` | `OrdemServico.Entregar()` | - |
+
+Eventos de item ("Serviço adicionado à OS", "Peça adicionada à OS", "Orçamento recalculado") e de cadastro não são publicados: são consequências internas do comando (o orçamento é recalculado pela própria raiz) e ficam evidentes nos dados.
 
 ---
 

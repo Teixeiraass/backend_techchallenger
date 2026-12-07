@@ -7,9 +7,10 @@ import (
 	"net/http"
 	"strings"
 
-	db "github.com/Teixeiraass/backend_techchallenger/db/sqlc"
+	"github.com/Teixeiraass/backend_techchallenger/internal/readmodel"
 	"github.com/Teixeiraass/backend_techchallenger/token"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 const (
@@ -23,7 +24,15 @@ const (
 	PapelMecanico      = "MECANICO"
 )
 
-func Auth(tokenMaker token.Maker, store db.Store) gin.HandlerFunc {
+// LeitorDeUsuarios é o que a autenticação precisa da aplicação: achar o dono
+// do token. O caso de uso de usuários (service.UsuarioService) o satisfaz.
+type LeitorDeUsuarios interface {
+	BuscarUsuario(ctx context.Context, usuarioUUID uuid.UUID) (readmodel.Usuario, error)
+}
+
+// Auth valida o token Bearer, confere se o usuário ainda existe e está ativo
+// e o deixa no contexto para o RequireRole e os handlers.
+func Auth(tokenMaker token.Maker, usuarios LeitorDeUsuarios) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		authorizationHeader := ctx.GetHeader(AuthorizationHeaderKey)
 		if len(authorizationHeader) == 0 {
@@ -52,7 +61,7 @@ func Auth(tokenMaker token.Maker, store db.Store) gin.HandlerFunc {
 			return
 		}
 
-		usuario, err := store.GetUsuario(context.Background(), payload.UserUUID)
+		usuario, err := usuarios.BuscarUsuario(ctx.Request.Context(), payload.UserUUID)
 		if err != nil {
 			ctx.AbortWithStatusJSON(http.StatusUnauthorized, errorResponse(errors.New("user not found")))
 			return
@@ -83,7 +92,7 @@ func RequireRole(papeis ...string) gin.HandlerFunc {
 			return
 		}
 
-		usuario, ok := value.(db.Usuario)
+		usuario, ok := value.(readmodel.Usuario)
 		if !ok {
 			ctx.AbortWithStatusJSON(http.StatusForbidden, errorResponse(errors.New("forbidden")))
 			return
